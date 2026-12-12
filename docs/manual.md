@@ -9,6 +9,11 @@ and `.jpg` files inside the `mapArt` folder and inside its own library, plus its
 folder, and it keeps a copy of every original so it can put it back. The game's data files are read and never written, and
 nothing else in the game install is touched.
 
+## What is new in 3.11.3
+
+- Fixed map previews that drew turned art pieces unturned. Shadowscar Landing's dragon wings now lie where the game puts them, in the preview, the platform editor and the written thumbnail. Previews render again once after the update.
+- Checked against the Brawlhalla 11.02 update: the new map U.S.J. Facility shows up with its name, preview and thumbnail without any change.
+
 ## What is new in 3.11.2
 
 - Links and the update check now point at the as9p GitHub account, so updates keep arriving after the account rename.
