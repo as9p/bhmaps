@@ -341,7 +341,7 @@ public static class MapCompositor
 
     /// <summary>Takes a piece's own pixels (0..pixelWidth by 0..pixelHeight) to its node's space: stretched over
     /// the asset's rectangle, where a missing W or H means the image's own size and a negative one is a flip about
-    /// the rectangle's centre.</summary>
+    /// the rectangle's centre, then turned by the asset's Rotation (see <see cref="AssetRotation" />).</summary>
     public static Matrix AssetTransform(LevelAsset asset, int pixelWidth, int pixelHeight)
     {
         var w = asset.W == 0 ? pixelWidth : Math.Abs(asset.W);
@@ -352,6 +352,28 @@ public static class MapCompositor
         if (asset.W < 0 || asset.H < 0)
         {
             matrix.ScaleAt(asset.W < 0 ? -1 : 1, asset.H < 0 ? -1 : 1, asset.X + (w / 2), asset.Y + (h / 2));
+        }
+
+        if (asset.Rotation != 0)
+        {
+            matrix.Append(AssetRotation(asset));
+        }
+
+        return matrix;
+    }
+
+    /// <summary>The asset's own Rotation in its node's space: degrees clockwise on screen (y down), the same sense
+    /// as a node's Rotation, about the asset's X and Y, which is the image's top-left corner. A flip stays inside
+    /// the asset's rectangle and turns with it. Identity for an asset that is not turned. Read from the game's
+    /// data: SmallDragon's wings lie back along the body in the game's own thumbnail only under this sense and
+    /// pivot. Anything that frames a piece by its rectangle (X, Y, |W|, |H|) applies this on top of the node's
+    /// matrix, so it frames the turned piece the way it is drawn.</summary>
+    public static Matrix AssetRotation(LevelAsset asset)
+    {
+        var matrix = Matrix.Identity;
+        if (asset.Rotation != 0)
+        {
+            matrix.RotateAt(asset.Rotation, asset.X, asset.Y);
         }
 
         return matrix;

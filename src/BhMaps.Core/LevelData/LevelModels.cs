@@ -7,8 +7,10 @@ public sealed record CameraBounds(double X, double Y, double W, double H);
 /// <summary>A background slot of a level. W and H are absent in some files.</summary>
 public sealed record LevelBackground(string AssetName, double? W, double? H);
 
-/// <summary>One drawn image. A negative W or H means a flip on that axis and is kept verbatim.</summary>
-public sealed record LevelAsset(string AssetName, double X, double Y, double W, double H);
+/// <summary>One drawn image. A negative W or H means a flip on that axis and is kept verbatim.
+/// <see cref="Rotation"/> is the Asset's own Rotation in degrees, about its X and Y (see
+/// <see cref="Imaging.MapCompositor.AssetTransform"/>), and 0 when absent.</summary>
+public sealed record LevelAsset(string AssetName, double X, double Y, double W, double H, double Rotation = 0);
 
 /// <summary>One transform node of a level's platform tree. Absent attributes mean identity. A node that names an
 /// image on itself owns the first entry of <see cref="Assets"/>, at the node's own origin. <see cref="Moving"/> marks a

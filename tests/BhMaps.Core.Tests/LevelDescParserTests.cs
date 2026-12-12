@@ -159,6 +159,28 @@ public class LevelDescParserTests
         Assert.Equal(-3, LevelDescParser.Parse(xml).Platforms[0].Assets[0].W);
     }
 
+    /// <summary>SmallDragon turns its wing pieces on the Asset element itself. A platform's own image turns with the
+    /// node's Rotation alone, so the asset it owns carries none, or the compositor would turn it twice.</summary>
+    [Fact]
+    public void Parse_ReadsAnAssetsOwnRotationAndDefaultsItToZero()
+    {
+        var xml = LevelXml.Level("SmallDragon", "BP13", LevelXml.Camera(0, 0, 10, 10)
+            + "<Platform Rotation=\"30\">"
+            + "<Asset AssetName=\"wing.png\" W=\"959\" H=\"467\" Rotation=\"167.5\" />"
+            + "<Asset AssetName=\"body.png\" X=\"1\" Y=\"2\" W=\"3\" H=\"4\" /></Platform>"
+            + "<Platform AssetName=\"own.png\" W=\"10\" H=\"20\" Rotation=\"45\" />");
+
+        var level = LevelDescParser.Parse(xml);
+
+        var assets = level.Platforms[0].Assets;
+        Assert.Equal(167.5, assets[0].Rotation);
+        Assert.Equal(0, assets[0].X);
+        Assert.Equal(0, assets[1].Rotation);
+        Assert.Equal(30, level.Platforms[0].Rotation);
+        Assert.Equal(45, level.Platforms[1].Rotation);
+        Assert.Equal(0, Assert.Single(level.Platforms[1].Assets).Rotation);
+    }
+
     [Fact]
     public void Parse_KeepsTheThemeAttributeSoTheCompositorCanSkipIt()
     {
