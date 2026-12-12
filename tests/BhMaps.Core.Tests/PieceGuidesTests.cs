@@ -67,6 +67,20 @@ public class PieceGuidesTests
     }
 
     [Fact]
+    public void Outlines_FollowAnAssetsOwnRotationAsTheyFollowTheNodes()
+    {
+        // The test above with the quarter turn on the asset instead of the node: the same outline.
+        var level = Level(Node(100, 50, 0, false, new LevelAsset("a.png", 0, 0, -20, 10, 90)));
+
+        var piece = Assert.Single(PieceGuides.Outlines(level, Sizes()));
+
+        AssertPoint(piece.Corners[0], 100, 70);
+        AssertPoint(piece.Corners[1], 100, 50);
+        AssertPoint(piece.Corners[2], 90, 50);
+        AssertPoint(piece.Corners[3], 90, 70);
+    }
+
+    [Fact]
     public void Overlaps_RotatedPieceClipsToADiamondInsideTheOther()
     {
         // A 100 by 100 square turned 45 degrees about its centre (50,50) over an axis-aligned one: the shared area

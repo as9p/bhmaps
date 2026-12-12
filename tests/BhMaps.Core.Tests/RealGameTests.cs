@@ -83,6 +83,23 @@ public class RealGameTests
         Assert.InRange(platforms.Distinct(StringComparer.OrdinalIgnoreCase).Count(), 4, 100);
     }
 
+    /// <summary>SmallDragon (Shadowscar Landing) turns six of its drawn pieces on the Asset element itself, the wings
+    /// by about 165 degrees, which the compositor has to draw turned.</summary>
+    [Fact]
+    public void SmallDragonReadsTheRotationOnItsAssets()
+    {
+        if (Root() is not { } root)
+        {
+            return;
+        }
+
+        var level = LevelDataReader.Read(root, null).Model!.Levels.Single(l => l.LevelName == "SmallDragon");
+        var turned = MapCompositor.Walk(level).Where(p => p.Asset.Rotation != 0).ToList();
+
+        Assert.Equal(6, turned.Count);
+        Assert.Contains(turned, p => p.Asset.AssetName == "Drag_wing_FarBack.png" && p.Asset.Rotation == 167.5);
+    }
+
     [Theory]
     [InlineData("Grove")]
     [InlineData("Blackguard")]

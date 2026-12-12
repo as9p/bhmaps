@@ -43,6 +43,25 @@ public class PlatformBoundsTests
         Assert.True(bounds.X + bounds.W >= 2200);
     }
 
+    /// <summary>A 200 by 100 asset at (1000,500) turned by its own Rotation about that corner, clockwise on screen:
+    /// the box is the one around the turned rectangle, not the unturned 1000..1200 by 500..600.</summary>
+    [Theory]
+    [InlineData(90, 900, 500, 100, 200)]
+    [InlineData(180, 800, 400, 200, 100)]
+    [InlineData(45, 929.2893, 500, 212.1320, 212.1320)]
+    public void Union_CoversAnAssetTurnedByItsOwnRotation(double rotation, double x, double y, double w, double h)
+    {
+        var level = Level(
+            new CameraBounds(0, 0, 2000, 1000), Node(1000, 500, new LevelAsset("a.png", 0, 0, 200, 100, rotation)));
+
+        var box = PlatformBounds.Union(level, null);
+
+        Assert.Equal(x, box.X, 3);
+        Assert.Equal(y, box.Y, 3);
+        Assert.Equal(w, box.Width, 3);
+        Assert.Equal(h, box.Height, 3);
+    }
+
     [Fact]
     public void For_ClampsToTheCameraAndNeverLeavesIt()
     {

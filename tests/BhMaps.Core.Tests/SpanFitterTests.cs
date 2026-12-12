@@ -89,6 +89,33 @@ public sealed class SpanFitterTests
     }
 
     [Fact]
+    public void Piece_turned_by_its_own_rotation_comes_back_rotated()
+    {
+        // The test above with the quarter turn on the asset instead of the node: the same place, the same cut.
+        using var dir = new TempDir();
+        var level = Level(Node(200, 0, new LevelAsset(PieceName, 0, 0, 200, 200, 90)));
+        var picture = Picture(dir, 200, 200, (_, y) => ((byte)0, (byte)y, (byte)0, (byte)255));
+        var piece = Opaque(dir, 100, 100);
+        var box = SpanFitter.Box(level);
+        var placement = SpanFitter.Largest(SpanFitter.Placements(level, Path(), 100, 100));
+
+        Assert.NotNull(box);
+        Assert.Equal(0, box!.Value.X, 6);
+        Assert.Equal(200, box.Value.Width, 6);
+        Assert.NotNull(placement);
+        Assert.Equal(0, placement!.Bounds.X, 6);
+        Assert.Equal(0, placement.Bounds.Y, 6);
+        Assert.Equal(200, placement.Bounds.Width, 6);
+        Assert.Equal(200, placement.Bounds.Height, 6);
+        Assert.Equal(40000, placement.Area, 6);
+
+        var cut = SpanFitter.Cut(picture, box.Value, new FitOptions(), placement, piece);
+
+        Assert.True(Green(cut, 80, 50) - Green(cut, 20, 50) > 100, "the cut does not vary along its x axis");
+        Assert.Equal(Green(cut, 50, 20), Green(cut, 50, 80), 4d);
+    }
+
+    [Fact]
     public void Piece_drawn_twice_lists_two_placements_and_largest_wins()
     {
         var level = Level(

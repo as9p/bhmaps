@@ -6,7 +6,8 @@ using BhMaps.Core.LevelData;
 namespace BhMaps.Core.Imaging;
 
 /// <summary>One drawn instance of a piece: the asset rectangle in the node's own space and the matrix that
-/// takes it into camera space (scale, rotate, translate, child inside parent, as the compositor draws).</summary>
+/// takes it into camera space (the asset's own Rotation, then scale, rotate, translate, child inside parent, as the
+/// compositor draws).</summary>
 public sealed record Placement(Rect Local, Matrix Transform)
 {
     /// <summary>Area in camera space, for picking the largest instance. The matrix's determinant is the factor it
@@ -43,10 +44,12 @@ public static class SpanFitter
                     }
 
                     // A negative W or H is a flip, and its size is taken the way PlatformBounds.Union takes it, so
-                    // the placements stay inside the box the same walk produced.
+                    // the placements stay inside the box the same walk produced. The asset's own Rotation goes into
+                    // the matrix, so the cut is carried back through the turn as it is through the node's.
                     var w = asset.W != 0 ? Math.Abs(asset.W) : pieceWidth;
                     var h = asset.H != 0 ? Math.Abs(asset.H) : pieceHeight;
-                    placements.Add(new Placement(new Rect(asset.X, asset.Y, w, h), matrix));
+                    placements.Add(new Placement(
+                        new Rect(asset.X, asset.Y, w, h), MapCompositor.AssetRotation(asset) * matrix));
                 }
             });
         }

@@ -116,9 +116,9 @@ public static class PlatformBounds
 
                     // A missing W or H parses as 0 and means "the image's own size", which is not known without
                     // decoding the file, so the asset contributes its position alone rather than a guessed
-                    // rectangle.
+                    // rectangle. A turned asset counts the box around its turned rectangle.
                     var rect = new Rect(asset.X, asset.Y, Math.Abs(asset.W), Math.Abs(asset.H));
-                    box.Union(Rect.Transform(rect, matrix));
+                    box.Union(Rect.Transform(rect, MapCompositor.AssetRotation(asset) * matrix));
                 }
             });
         }

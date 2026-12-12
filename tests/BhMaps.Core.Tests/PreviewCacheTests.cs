@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using BhMaps.Core.Hashing;
 using BhMaps.Core.Imaging;
 using BhMaps.Core.LevelData;
@@ -66,6 +68,22 @@ public class PreviewCacheTests
 
         SyntheticImage.SavePng(Path.Combine(tmp.Path, "game", "Grove", "a.png"), 8, 8, (_, _) => (0, 255, 0, 255));
         Assert.NotEqual(key, Cache(tmp, queue, "hashes2.json").KeyFor("Grove", 640, 360, inputs));
+    }
+
+    /// <summary>A preview drawn before the compositor turned assets by their own Rotation reads the same files, so
+    /// only the render version tells it apart: the key a build without it made is never asked for again.</summary>
+    [Fact]
+    public void KeyFor_DiffersFromTheKeyOfABuildWithoutTheRenderVersion()
+    {
+        using var tmp = new TempDir();
+        using var queue = new RenderQueue();
+        var cache = Cache(tmp, queue);
+        var unversioned = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("Grove|640x360")));
+
+        var key = cache.KeyFor("Grove", 640, 360, []);
+
+        Assert.NotEqual(unversioned, key);
+        Assert.Equal(key, cache.KeyFor("Grove", 640, 360, []));
     }
 
     [Fact]

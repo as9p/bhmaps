@@ -118,7 +118,8 @@ public static class LevelDescParser
                 assets.Add(new LevelAsset(
                     Read(child, "AssetName") ?? "",
                     Num(child, "X", 0), Num(child, "Y", 0),
-                    Num(child, "W", 0), Num(child, "H", 0)));
+                    Num(child, "W", 0), Num(child, "H", 0),
+                    Num(child, "Rotation", 0)));
             }
             else
             {

@@ -14,6 +14,11 @@ public sealed class PreviewCache
 {
     public const int JpegQuality = 88;
 
+    /// <summary>Bumped whenever a compositor change draws the same files differently, the way
+    /// LevelDataCache.SchemaVersion is bumped for the parser. The key holds it, so a preview an older build drew is
+    /// a miss and the sweep removes the old file in time. 1: an asset's own Rotation is drawn.</summary>
+    public const int RenderVersion = 1;
+
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(30);
 
     private readonly HashCache _hashes;
@@ -29,16 +34,17 @@ public sealed class PreviewCache
     /// <summary>&lt;appDataDir&gt;\previews. Created on the first write, so a fresh install has nothing to sweep.</summary>
     public string Root { get; }
 
-    /// <summary>sha256 of level name, size, the viewport when there is one, and every input file hash, lowercase
-    /// hex. A cropped render and a whole one read the same files, so without the viewport in the key the two
-    /// would collide on one cache file.</summary>
+    /// <summary>sha256 of level name, size, <see cref="RenderVersion"/>, the viewport when there is one, and every
+    /// input file hash, lowercase hex. A cropped render and a whole one read the same files, so without the viewport
+    /// in the key the two would collide on one cache file.</summary>
     public string KeyFor(
         string levelName, int width, int height, IReadOnlyList<string> inputs, CameraBounds? viewport = null,
         PreviewMode mode = PreviewMode.Both)
     {
         // The inputs stay an ordered list: draw order changes the picture, and one file named by two
         // slots must count twice, so folding them into a set would collide two different renders.
-        var text = new StringBuilder(levelName).Append('|').Append(width).Append('x').Append(height);
+        var text = new StringBuilder(levelName).Append('|').Append(width).Append('x').Append(height)
+            .Append("|r").Append(RenderVersion);
         if (viewport is { } v)
         {
             text.Append("|v")
