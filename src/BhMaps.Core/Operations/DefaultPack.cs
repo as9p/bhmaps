@@ -31,8 +31,31 @@ public static class DefaultPack
     public static Pack? Find(IReadOnlyList<Pack> packs) =>
         packs.FirstOrDefault(p => p.Name.Equals(Name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>A pack an interrupted swap left under its temporary name counts: <see cref="Recover"/> puts it back.</summary>
     public static bool Exists(string libraryPath) =>
-        Directory.Exists(Path.Combine(PackScanner.PacksRoot(libraryPath), Name));
+        Directory.Exists(Path.Combine(PackScanner.PacksRoot(libraryPath), Name))
+        || Directory.Exists(Path.Combine(PackScanner.PacksRoot(libraryPath), ReplacedName));
+
+    /// <summary>An app that went away between the two renames of a capture left the good pack under its temporary
+    /// name. Every scan puts it back before it looks. A failure leaves it for the next one.</summary>
+    public static void Recover(string libraryPath)
+    {
+        var packRoot = Path.Combine(PackScanner.PacksRoot(libraryPath), Name);
+        var replacedRoot = Path.Combine(PackScanner.PacksRoot(libraryPath), ReplacedName);
+        if (!Directory.Exists(replacedRoot) || Directory.Exists(packRoot))
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.Move(replacedRoot, packRoot);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.WriteLine($"BhMaps: the Default pack could not be put back: {ex.Message}");
+        }
+    }
 
     /// <summary>Copies the game folder into packs\Default.capturing and, only once every file of it is there,
     /// replaces packs\Default with it. The caller confirms first. A capture that is cancelled, or that could not
@@ -45,14 +68,15 @@ public static class DefaultPack
         var capturingRoot = Path.Combine(packsRoot, CapturingName);
         var replacedRoot = Path.Combine(packsRoot, ReplacedName);
 
-        // An app that went away between the two renames left the good pack under its temporary name.
+        Recover(libraryPath);
         if (Directory.Exists(replacedRoot))
         {
             if (!Directory.Exists(packRoot))
             {
-                Directory.Move(replacedRoot, packRoot);
+                return new ApplyResult(0, [new FileFailure(replacedRoot, "The Default pack could not be put back.")]);
             }
-            else if (PackDeleter.Delete(libraryPath, ReplacedName) is { } leftoverError)
+
+            if (PackDeleter.Delete(libraryPath, ReplacedName) is { } leftoverError)
             {
                 return new ApplyResult(0, [new FileFailure(replacedRoot, leftoverError)]);
             }
@@ -80,12 +104,12 @@ public static class DefaultPack
 
         // A capture with a hole in it must not replace a pack without one: the art it lacks could never be reset.
         var replacing = Directory.Exists(packRoot);
-        if (replacing && result.Copied == 0 && result.Failed == 0)
+        if (result.Copied == 0 && result.Failed == 0)
         {
             result = new ApplyResult(0, [new FileFailure(gamePath, "The game folder holds no pictures.")]);
         }
 
-        if (replacing && result.Failed > 0)
+        if (result.Failed > 0 && (replacing || result.Copied == 0))
         {
             PackDeleter.Delete(libraryPath, CapturingName);
             return result with { Copied = 0 };

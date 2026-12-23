@@ -1717,8 +1717,8 @@ public partial class MainViewModel : ObservableObject
         await RescanAsync();
     }
 
-    /// <summary>What a capture that kept the old Default pack says, here and after the welcome window.</summary>
-    internal const string NotCaptured = "The Default pack was not captured. The one you had is unchanged.";
+    /// <summary>What a capture that changed nothing says, here and after the welcome window.</summary>
+    internal const string NotCaptured = "The Default pack was not captured. Nothing changed.";
 
     internal static string CapturedLine(ApplyResult captured) =>
         $"Captured the Default pack, {Count(captured.Copied, "file")}.";
@@ -1857,7 +1857,7 @@ public partial class MainViewModel : ObservableObject
         }
         else if (started && undoable)
         {
-            SayBrokeOff();
+            SayBrokeOff(label);
         }
 
         await RescanAsync(writtenFolders);
@@ -2123,9 +2123,25 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>After a write that failed once its work had begun: some of it may be on disk, so the failure line
     /// stops claiming nothing changed and Undo stands beside Retry.</summary>
-    private void SayBrokeOff()
+    private void SayBrokeOff(string label)
     {
-        if (Status.Kind is not StatusKind.Error || Services.Undo.Latest is null)
+        if (Services.Undo.Latest is null)
+        {
+            return;
+        }
+
+        if (GameFolderMissing)
+        {
+            // This way out says nothing of its own, so the line on the strip is an older one, and its Undo and
+            // Retry would act on this write's snapshot.
+            Status.Error(
+                $"{label} stopped: the game folder is missing. Undo puts back anything that was written.",
+                retry: null,
+                undoable: true);
+            return;
+        }
+
+        if (Status.Kind is not StatusKind.Error)
         {
             return;
         }
@@ -2217,7 +2233,7 @@ public partial class MainViewModel : ObservableObject
         IReadOnlyList<AppliedSource>? sources = null,
         Pack? picturePack = null,
         bool keepPictures = false,
-        bool retrying = false)
+        UndoSession? resume = null)
     {
         if (GameFolderMissing || IsBusy)
         {
@@ -2235,6 +2251,7 @@ public partial class MainViewModel : ObservableObject
         var thumbnailWrites = 0;
         var pictureWrites = 0;
         var started = false;
+        UndoSession? session = null;
         var ok = await RunBusyAsync(
             label,
             async (progress, ct) =>
@@ -2245,7 +2262,6 @@ public partial class MainViewModel : ObservableObject
                     {
                         // The session is held past its capture: the note after the write reads the copies it took
                         // to tell the files the write changed from the ones it left alone.
-                        UndoSession? session = null;
                         if (undoPaths is not null)
                         {
                             // The capture is the first step of the work, not a step before it: it is file copying,
@@ -2258,8 +2274,11 @@ public partial class MainViewModel : ObservableObject
                                     // One session holds both sides: the library records a write clears go back
                                     // with the game files it cleared them for, in the same undo.
                                     // A retry keeps the session of the try that broke off, because the first
-                                    // capture of a path wins: a new one would hold that try's leftovers.
-                                    session = (retrying ? Services.Undo.Latest : null) ?? Services.Undo.Begin();
+                                    // capture of a path wins: a new one would hold that try's leftovers. Any
+                                    // other write since then has replaced it, and this is a fresh start.
+                                    session = resume is not null && Services.Undo.Latest?.Path == resume.Path
+                                        ? resume
+                                        : Services.Undo.Begin();
                                     session.Capture(gamePath, undoPaths);
                                     if (libraryUndoPaths is { Count: > 0 })
                                     {
@@ -2328,7 +2347,7 @@ public partial class MainViewModel : ObservableObject
                 sources,
                 picturePack,
                 keepPictures,
-                retrying: started));
+                resume: started ? session : null));
 
         // A restore that fully succeeds discards its snapshot, so whether there is anything to undo is read back
         // from the store rather than remembered.
@@ -2347,7 +2366,7 @@ public partial class MainViewModel : ObservableObject
         }
         else if (started && undoPaths is not null)
         {
-            SayBrokeOff();
+            SayBrokeOff(label);
         }
 
         if (ok && packName is not null)

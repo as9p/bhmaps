@@ -91,4 +91,30 @@ public class DefaultPackCaptureTests
 
         Assert.Equal("live", File.ReadAllText(PackPath(lib, "Backgrounds", "BG_Space.jpg")));
     }
+
+    [Fact]
+    public void Capture_WithNothingToCopyMakesNoPack()
+    {
+        using var tmp = new TempDir();
+        var lib = Path.Combine(tmp.Path, "lib");
+
+        var result = DefaultPack.Capture(tmp.Sub("game"), lib);
+
+        Assert.True(DefaultPack.NothingCaptured(result));
+        Assert.False(DefaultPack.Exists(lib));
+    }
+
+    [Fact]
+    public void APackLeftUnderItsTemporaryNameCountsAndIsPutBack()
+    {
+        using var tmp = new TempDir();
+        var lib = Path.Combine(tmp.Path, "lib");
+        new FakeGameTree(Path.Combine(PackScanner.PacksRoot(lib), DefaultPack.Name + ".replaced")).File("Grove", "a.png", "vanilla");
+
+        Assert.True(DefaultPack.Exists(lib));
+        DefaultPack.Recover(lib);
+
+        Assert.Equal("vanilla", File.ReadAllText(PackPath(lib, "Grove", "a.png")));
+        Assert.Equal([DefaultPack.Name], PackFolders(lib));
+    }
 }

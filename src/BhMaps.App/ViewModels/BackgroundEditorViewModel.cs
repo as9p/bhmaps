@@ -7,6 +7,7 @@ using BhMaps.Core.LevelData;
 using BhMaps.Core.Operations;
 using BhMaps.Core.Packs;
 using BhMaps.Core.Scanning;
+using BhMaps.Core.Storage;
 using BhMaps.Core.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -624,7 +625,7 @@ public partial class BackgroundEditorViewModel : ObservableObject
             // The original, not the working bitmap: Save fits at 2048x1151 (spec 7.2).
             var bytes = await Task.Run(() => BackgroundFitter.Fit(path, options));
             Directory.CreateDirectory(Path.GetDirectoryName(packFile)!);
-            await File.WriteAllBytesAsync(packFile, bytes);
+            await Task.Run(() => FileOps.WriteAllBytes(packFile, bytes));
 
             // Spec 8: what the pack remembers about this slot, so the next open is where this save left it. The
             // key is the pack-relative path, which is the slot's file for a map and the picture's own name under

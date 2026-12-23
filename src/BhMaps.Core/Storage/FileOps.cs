@@ -31,6 +31,13 @@ public static class FileOps
     /// removed as a link: nothing behind it is touched.</summary>
     public static void DeleteFolder(string directory)
     {
+        // The enumeration below only skips links it meets on the way, not one it is started on.
+        if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+        {
+            Directory.Delete(directory, recursive: true);
+            return;
+        }
+
         var options = new EnumerationOptions
         {
             RecurseSubdirectories = true,

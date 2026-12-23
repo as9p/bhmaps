@@ -140,6 +140,30 @@ public class UndoSafetyTests
             Assert.Equal("mine", File.ReadAllText(file));
         });
 
+    /// <summary>The second write replaces the first one's snapshot and then stops without a line of its own, which
+    /// used to leave the first one's Undo and Retry standing over a snapshot that is not theirs.</summary>
+    [Fact]
+    public void AWriteStoppedByAMissingGameFolderDoesNotLeaveAnOlderRetryStanding() =>
+        AppHarness.Run(Arrange, async app =>
+        {
+            await app.Shell.RunGameWriteAsync(
+                "First", GroveA, (_, _) => throw new InvalidOperationException("broke off"), "Applied.");
+            Assert.True(app.Shell.Status.CanRetry);
+
+            await app.Shell.RunGameWriteAsync(
+                "Second",
+                [Path.Combine("Wharf", "w.png")],
+                (_, _) =>
+                {
+                    Directory.Delete(app.Game, recursive: true);
+                    throw new DirectoryNotFoundException("gone");
+                },
+                "Applied.");
+
+            Assert.False(app.Shell.Status.CanRetry);
+            Assert.DoesNotContain("First", app.Shell.Status.Text);
+        });
+
     [Fact]
     public void AnApplyStillRescansWhenTheSettingsFileIsInUse() =>
         AppHarness.Run(Arrange, async app =>

@@ -119,6 +119,7 @@ public sealed class AppServices : IDisposable
         ct.ThrowIfCancellationRequested();
         progress?.Report("packs");
         MigrateMyBackgrounds();
+        DefaultPack.Recover(LibraryPath);
         // Spec 8: the shell sorts the packs once, here, and every list downstream keeps the order it is given.
         var packs = PackOrder.Sort(PackScanner.ScanAll(LibraryPath), Settings.LastApplied);
         DropStaleStamps(packs);
