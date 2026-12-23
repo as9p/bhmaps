@@ -1,5 +1,6 @@
 using BhMaps.Core.Model;
 using BhMaps.Core.Scanning;
+using BhMaps.Core.Storage;
 
 namespace BhMaps.Core.Operations;
 
@@ -68,7 +69,7 @@ public static class GameResetter
     {
         try
         {
-            File.Delete(path);
+            FileOps.Delete(path);
             deleted++;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

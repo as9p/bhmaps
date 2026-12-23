@@ -1,6 +1,7 @@
 using BhMaps.Core.Maps;
 using BhMaps.Core.Model;
 using BhMaps.Core.Operations;
+using BhMaps.Core.Storage;
 
 namespace BhMaps.Core.Packs;
 
@@ -276,7 +277,7 @@ public static class PackCopier
         var full = Path.Combine(source.FullPath, relativePath);
         try
         {
-            File.Delete(full);
+            FileOps.Delete(full);
             removed.Add(LibraryRelative(source, relativePath));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -369,7 +370,7 @@ public static class PackCopier
         {
             try
             {
-                Directory.Delete(to, recursive: true);
+                FileOps.DeleteFolder(to);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException)
             {
@@ -448,7 +449,7 @@ public static class PackCopier
             {
                 if (File.Exists(full))
                 {
-                    File.Delete(full);
+                    FileOps.Delete(full);
                 }
 
                 removed.Add(LibraryRelative(pack, relativePath));
@@ -546,7 +547,7 @@ public static class PackCopier
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-            File.Copy(Path.Combine(sourceRoot, relativePath), to, overwrite: true);
+            FileOps.Copy(Path.Combine(sourceRoot, relativePath), to);
             written.Add(relativePath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

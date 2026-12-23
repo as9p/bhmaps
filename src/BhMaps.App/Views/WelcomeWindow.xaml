@@ -50,6 +50,15 @@
       </Style.Triggers>
     </Style>
 
+    <Style x:Key="StepNote" TargetType="TextBlock" BasedOn="{StaticResource StepText}">
+      <Setter Property="Margin" Value="0,8,0,0" />
+      <Style.Triggers>
+        <Trigger Property="Text" Value="">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
     <Style x:Key="StepGrid" TargetType="Grid">
       <Setter Property="Margin" Value="0,20,0,0" />
     </Style>
@@ -127,15 +136,17 @@
           <TextBlock Style="{StaticResource StepText}"
                      Text="Copies the game's own art into a pack named Default, which is what Reset puts back. Verify the game files through Steam first if you are not sure they are vanilla." />
           <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
-            <!-- Only Yes carries the binding: the two share a group, so choosing No unchecks Yes and the
-                 two-way binding writes the false. -->
             <RadioButton Margin="0,0,20,0"
                          Content="Yes"
                          FocusVisualStyle="{StaticResource DialogFocusRing}"
                          GroupName="Capture"
                          IsChecked="{Binding CaptureNow}" />
-            <RadioButton Content="No" FocusVisualStyle="{StaticResource DialogFocusRing}" GroupName="Capture" />
+            <RadioButton Content="No"
+                         FocusVisualStyle="{StaticResource DialogFocusRing}"
+                         GroupName="Capture"
+                         IsChecked="{Binding CaptureLater}" />
           </StackPanel>
+          <TextBlock Style="{StaticResource StepNote}" Text="{Binding CaptureNote}" />
         </StackPanel>
       </Grid>
 

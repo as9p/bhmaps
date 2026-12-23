@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using BhMaps.Core.Maps;
 using BhMaps.Core.Model;
+using BhMaps.Core.Storage;
 
 namespace BhMaps.Core.Operations;
 
@@ -126,7 +127,7 @@ public sealed class UndoSession
         {
             if (File.Exists(recordPath))
             {
-                File.Copy(recordPath, RecordSidePath, overwrite: true);
+                FileOps.Copy(recordPath, RecordSidePath);
             }
             else
             {
@@ -156,7 +157,7 @@ public sealed class UndoSession
             if (File.Exists(source))
             {
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
-                File.Copy(source, target, overwrite: true);
+                FileOps.Copy(source, target);
             }
             else
             {
@@ -405,7 +406,7 @@ public sealed class UndoStore
         {
             try
             {
-                Directory.Delete(directory, recursive: true);
+                FileOps.DeleteFolder(directory);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -469,7 +470,7 @@ public sealed class UndoStore
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(source, target, overwrite: true);
+            FileOps.Copy(source, target);
             restored++;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -487,7 +488,7 @@ public sealed class UndoStore
 
         try
         {
-            File.Delete(target);
+            FileOps.Delete(target);
             restored++;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

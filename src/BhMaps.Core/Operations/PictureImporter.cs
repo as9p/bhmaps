@@ -1,6 +1,7 @@
 using BhMaps.Core.Imaging;
 using BhMaps.Core.Model;
 using BhMaps.Core.Scanning;
+using BhMaps.Core.Storage;
 
 namespace BhMaps.Core.Operations;
 
@@ -70,7 +71,7 @@ public static class PictureImporter
             {
                 var bytes = BackgroundFitter.Fit(source, options);
                 Directory.CreateDirectory(targetDir);
-                File.WriteAllBytes(target, bytes);
+                FileOps.WriteAllBytes(target, bytes);
                 taken.Add(name);
                 written.Add(name);
             }

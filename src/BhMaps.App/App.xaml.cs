@@ -5,6 +5,7 @@ using System.Windows;
 using BhMaps.App.Services;
 using BhMaps.App.ViewModels;
 using BhMaps.App.Views;
+using BhMaps.Core.Operations;
 using BhMaps.Core.Settings;
 using BhMaps.Core.Update;
 
@@ -81,7 +82,7 @@ public partial class App : Application
             // capture one is: the Packs page's empty state, with the first-run line above it.
             captured = welcomeModel.Capture;
             shortcutFailure = welcomeModel.ShortcutFailure;
-            startOnPacks = captured is null;
+            startOnPacks = captured is null && !DefaultPack.Exists(services.LibraryPath);
         }
 
         // 3.6 O1: a shortcut left pointing at an exe that has since moved follows the one running now. Off the UI

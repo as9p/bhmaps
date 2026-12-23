@@ -13,6 +13,7 @@ using BhMaps.Core.Operations;
 using BhMaps.Core.Packs;
 using BhMaps.Core.Scanning;
 using BhMaps.Core.Settings;
+using BhMaps.Core.Storage;
 using BhMaps.Core.Text;
 using BhMaps.Core.Update;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -454,7 +455,7 @@ public partial class MainViewModel : ObservableObject
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(copy.SourceFullPath, target, overwrite: true);
+            FileOps.Copy(copy.SourceFullPath, target);
             return [];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1701,17 +1702,26 @@ public partial class MainViewModel : ObservableObject
             Dialogs.ShowFailures("Some files could not be captured", result.Failures);
         }
 
-        if (ok)
+        if (ok && result is { } captured)
         {
-            Status.Done(
-                result is { } captured
-                    ? $"Captured the Default pack, {Count(captured.Copied, "file")}."
-                    : "Captured the Default pack.",
-                undoable: false);
+            if (DefaultPack.NothingCaptured(captured))
+            {
+                Status.Error(NotCaptured, retry: null);
+            }
+            else
+            {
+                Status.Done(CapturedLine(captured), undoable: false);
+            }
         }
 
         await RescanAsync();
     }
+
+    /// <summary>What a capture that changed nothing says, here and after the welcome window.</summary>
+    internal const string NotCaptured = "The Default pack was not captured. Nothing changed.";
+
+    internal static string CapturedLine(ApplyResult captured) =>
+        $"Captured the Default pack, {Count(captured.Copied, "file")}.";
 
     public Pack? FindPack(string name) =>
         Snapshot?.Packs.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -1737,6 +1747,7 @@ public partial class MainViewModel : ObservableObject
         // the rescan every write ends with, must not swallow the line the write left.
         var resume = Status.Capture();
         var live = true;
+        _stoppedByMissingFolder = false;
         _cts = new CancellationTokenSource();
         IsBusy = true;
         Status.Running(label);
@@ -1767,6 +1778,7 @@ public partial class MainViewModel : ObservableObject
             // The game folder went away under the operation. Spec 7.8 calls that a state the top bar reports, not a
             // failure worth a line of its own: every write stays off until a scan finds the folder again.
             GameFolderMissing = true;
+            _stoppedByMissingFolder = true;
             return false;
         }
         catch (Exception ex)
@@ -1812,6 +1824,7 @@ public partial class MainViewModel : ObservableObject
 
         var libraryPath = Services.LibraryPath;
         var undoable = libraryUndoPaths.Count > 0;
+        var started = false;
         var ok = await RunBusyAsync(
             label,
             async (progress, ct) =>
@@ -1830,6 +1843,7 @@ public partial class MainViewModel : ObservableObject
                         ct);
                 }
 
+                started = true;
                 await work(progress, ct);
             });
 
@@ -1837,11 +1851,15 @@ public partial class MainViewModel : ObservableObject
         {
             Status.Done(Sentences.First(doneText), undoable && Services.Undo.Latest is not null);
         }
-        else if (Status.Kind is StatusKind.Cancelled && undoable && Services.Undo.Latest is not null)
+        else if (Status.Kind is StatusKind.Cancelled && !_stoppedByMissingFolder && undoable && Services.Undo.Latest is not null)
         {
             // Begin has already replaced the previous snapshot, and the work does not say how far it got, so the
             // line says only what is certain: whatever was written is in the snapshot the capture took.
             Status.Cancelled("Cancelled part way. Undo puts back anything that was written.", undoable: true);
+        }
+        else if (started && undoable)
+        {
+            SayBrokeOff(label);
         }
 
         await RescanAsync(writtenFolders);
@@ -2100,7 +2118,54 @@ public partial class MainViewModel : ObservableObject
         }
 
         var what = $"Could not {verb}{(space < 0 ? "" : label[space..])}";
-        return reason.Length == 0 ? $"{what}. Nothing changed." : $"{what}: {reason} Nothing changed.";
+        return (reason.Length == 0 ? $"{what}." : $"{what}: {reason}") + NothingChanged;
+    }
+
+    private const string NothingChanged = " Nothing changed.";
+
+    /// <summary>After a write that failed once its work had begun: some of it may be on disk, so the failure line
+    /// stops claiming nothing changed and Undo stands beside Retry.</summary>
+    /// <summary>The last busy run ended because the game folder went away, which leaves no line of its own.</summary>
+    private bool _stoppedByMissingFolder;
+
+    private void SayBrokeOff(string label)
+    {
+        if (Services.Undo.Latest is null)
+        {
+            return;
+        }
+
+        if (_stoppedByMissingFolder)
+        {
+            // This way out says nothing of its own, so the line on the strip is an older one, and its Undo and
+            // Retry would act on this write's snapshot.
+            Status.Error(
+                $"{label} stopped: the game folder is missing. Undo puts back anything that was written.",
+                retry: null,
+                undoable: true);
+            return;
+        }
+
+        if (Status.Kind is not StatusKind.Error)
+        {
+            return;
+        }
+
+        var text = Status.Text.EndsWith(NothingChanged, StringComparison.Ordinal)
+            ? Status.Text[..^NothingChanged.Length]
+            : Status.Text;
+        Status.Error($"{text} Undo puts back anything that was written.", Status.RetryAction, undoable: true);
+    }
+
+    /// <summary>For the Settings page, when the game or library folder is another one: the snapshot holds paths
+    /// inside the old one, and an undo would write them into, or delete them from, the new one.</summary>
+    public void ForgetUndo()
+    {
+        Services.Undo.Clear();
+        if (Status.CanUndo)
+        {
+            Status.Clear();
+        }
     }
 
     /// <summary>A fragment as a sentence: one period at the end, however it was punctuated.</summary>
@@ -2172,7 +2237,8 @@ public partial class MainViewModel : ObservableObject
         bool resetThumbnails = false,
         IReadOnlyList<AppliedSource>? sources = null,
         Pack? picturePack = null,
-        bool keepPictures = false)
+        bool keepPictures = false,
+        UndoSession? resume = null)
     {
         if (GameFolderMissing || IsBusy)
         {
@@ -2189,6 +2255,8 @@ public partial class MainViewModel : ObservableObject
         var pictures = PicturesFor(picturePack, artMaps);
         var thumbnailWrites = 0;
         var pictureWrites = 0;
+        var started = false;
+        UndoSession? session = null;
         var ok = await RunBusyAsync(
             label,
             async (progress, ct) =>
@@ -2199,7 +2267,6 @@ public partial class MainViewModel : ObservableObject
                     {
                         // The session is held past its capture: the note after the write reads the copies it took
                         // to tell the files the write changed from the ones it left alone.
-                        UndoSession? session = null;
                         if (undoPaths is not null)
                         {
                             // The capture is the first step of the work, not a step before it: it is file copying,
@@ -2211,7 +2278,12 @@ public partial class MainViewModel : ObservableObject
                                 {
                                     // One session holds both sides: the library records a write clears go back
                                     // with the game files it cleared them for, in the same undo.
-                                    session = Services.Undo.Begin();
+                                    // A retry keeps the session of the try that broke off, because the first
+                                    // capture of a path wins: a new one would hold that try's leftovers. Any
+                                    // other write since then has replaced it, and this is a fresh start.
+                                    session = resume is not null && Services.Undo.Latest?.Path == resume.Path
+                                        ? resume
+                                        : Services.Undo.Begin();
                                     session.Capture(gamePath, undoPaths);
                                     if (libraryUndoPaths is { Count: > 0 })
                                     {
@@ -2230,6 +2302,7 @@ public partial class MainViewModel : ObservableObject
                                 ct);
                         }
 
+                        started = true;
                         await work(progress, ct);
 
                         if (sources is { Count: > 0 })
@@ -2278,7 +2351,8 @@ public partial class MainViewModel : ObservableObject
                 resetThumbnails,
                 sources,
                 picturePack,
-                keepPictures));
+                keepPictures,
+                resume: started ? session : null));
 
         // A restore that fully succeeds discards its snapshot, so whether there is anything to undo is read back
         // from the store rather than remembered.
@@ -2288,12 +2362,17 @@ public partial class MainViewModel : ObservableObject
                 DoneLine(WithThumbnailsDone(WithPicturesDone(doneText, pictureWrites), thumbnailWrites), GameRunning),
                 undoable && Services.Undo.Latest is not null);
         }
-        else if (Status.Kind is StatusKind.Cancelled && undoPaths is not null && Services.Undo.Latest is not null)
+        else if (Status.Kind is StatusKind.Cancelled && !_stoppedByMissingFolder && undoPaths is not null
+            && Services.Undo.Latest is not null)
         {
             // Begin has already replaced the previous snapshot, and the work does not report how many maps it got
             // through, so the line claims no count: what it can say is that anything already written is in the
             // snapshot the capture took.
             Status.Cancelled("Cancelled part way. Undo puts back anything that was written.", undoable: true);
+        }
+        else if (started && undoPaths is not null)
+        {
+            SayBrokeOff(label);
         }
 
         if (ok && packName is not null)
@@ -2305,7 +2384,15 @@ public partial class MainViewModel : ObservableObject
             {
                 [packName] = DateTimeOffset.Now,
             };
-            Services.UpdateSettings(Services.Settings with { PackLastApplied = stamps });
+            try
+            {
+                Services.UpdateSettings(Services.Settings with { PackLastApplied = stamps });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The stamp only orders the pack list. The apply is done, and its rescan must still run.
+                System.Diagnostics.Trace.WriteLine($"BhMaps: the applied stamp was not saved: {ex.Message}");
+            }
         }
 
         await RescanAsync(writtenFolders ?? WrittenFolders(undoPaths));

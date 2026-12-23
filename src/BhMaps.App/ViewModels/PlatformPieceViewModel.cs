@@ -3,6 +3,7 @@ using System.Windows.Media.Imaging;
 using BhMaps.Core.Imaging;
 using BhMaps.Core.LevelData;
 using BhMaps.Core.Packs;
+using BhMaps.Core.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace BhMaps.App.ViewModels;
@@ -328,7 +329,7 @@ public partial class PlatformPieceViewModel : ObservableObject
             if (!string.Equals(Path.GetFullPath(SourcePath), Path.GetFullPath(destPng), StringComparison.OrdinalIgnoreCase))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(destPng)!);
-                File.Copy(SourcePath, destPng, overwrite: true);
+                FileOps.Copy(SourcePath, destPng);
             }
 
             return;

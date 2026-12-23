@@ -143,7 +143,7 @@ public static class ThumbnailWriter
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(target.TargetPath)!);
-        File.Copy(target.OriginalPath, target.TargetPath, overwrite: true);
+        FileOps.Copy(target.OriginalPath, target.TargetPath);
         return true;
     }
 

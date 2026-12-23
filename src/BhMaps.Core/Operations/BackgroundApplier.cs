@@ -1,5 +1,6 @@
 using BhMaps.Core.Imaging;
 using BhMaps.Core.Model;
+using BhMaps.Core.Storage;
 
 namespace BhMaps.Core.Operations;
 
@@ -62,7 +63,7 @@ public static class BackgroundApplier
         try
         {
             Directory.CreateDirectory(targetDir);
-            File.WriteAllBytes(target, bytes);
+            FileOps.WriteAllBytes(target, bytes);
             copied++;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

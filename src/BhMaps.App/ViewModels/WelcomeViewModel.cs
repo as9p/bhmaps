@@ -36,7 +36,7 @@ public partial class WelcomeViewModel : ObservableObject
         GameError = "";
         LibraryError = "";
         ProgressText = "";
-        CaptureNow = true;
+        AnswerCapture();
         AddStartMenu = true;
     }
 
@@ -62,9 +62,23 @@ public partial class WelcomeViewModel : ObservableObject
     [ObservableProperty]
     public partial string LibraryError { get; set; }
 
-    /// <summary>Step 3's answer. Yes by default, because a library with no Default pack cannot reset anything.</summary>
+    /// <summary>Step 3's answer. Yes by default in a library with no Default pack, which cannot reset anything, and
+    /// No in one that has it: this window comes back when the game folder moves, and by then the game can be full of
+    /// applied art that must not take the place of the vanilla copy without being asked to.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CaptureLater))]
     public partial bool CaptureNow { get; set; }
+
+    /// <summary>Step 3's No.</summary>
+    public bool CaptureLater
+    {
+        get => !CaptureNow;
+        set => CaptureNow = !value;
+    }
+
+    /// <summary>What step 3 says when the library already has a Default pack, or empty.</summary>
+    [ObservableProperty]
+    public partial string CaptureNote { get; set; } = "";
 
     /// <summary>Step 4 (3.6 O1). On by default: Start and Windows search are where an app is looked for.</summary>
     [ObservableProperty]
@@ -174,7 +188,18 @@ public partial class WelcomeViewModel : ObservableObject
     /// choosing a folder clears it; Finish is what puts one back.</summary>
     partial void OnGamePathChanged(string value) => GameError = "";
 
-    partial void OnLibraryPathChanged(string value) => LibraryError = "";
+    partial void OnLibraryPathChanged(string value)
+    {
+        LibraryError = "";
+        AnswerCapture();
+    }
+
+    private void AnswerCapture()
+    {
+        var exists = LibraryPath.Length > 0 && DefaultPack.Exists(LibraryPath);
+        CaptureNow = !exists;
+        CaptureNote = exists ? "This library already has a Default pack. Yes replaces it." : "";
+    }
 
     /// <summary>Writes each shortcut and gathers the ones that failed into one strip line naming them. Also the
     /// strip's retry, which passes back only the paths that failed.</summary>
@@ -219,11 +244,9 @@ public partial class WelcomeViewModel : ObservableObject
         {
             var ct = _cts.Token;
             await Task.Run(() => { result = DefaultPack.Capture(game, library, progress, ct); }, ct);
-            Capture = new WelcomeCapture(
-                result is { } captured
-                    ? $"Captured the Default pack, {MainViewModel.Count(captured.Copied, "file")}."
-                    : "Captured the Default pack.",
-                Failed: false);
+            Capture = result is { } captured && !DefaultPack.NothingCaptured(captured)
+                ? new WelcomeCapture(MainViewModel.CapturedLine(captured), Failed: false)
+                : new WelcomeCapture(MainViewModel.NotCaptured, Failed: true);
         }
         catch (OperationCanceledException)
         {

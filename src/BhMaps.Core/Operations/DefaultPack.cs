@@ -2,6 +2,7 @@ using BhMaps.Core.LevelData;
 using BhMaps.Core.Maps;
 using BhMaps.Core.Model;
 using BhMaps.Core.Scanning;
+using BhMaps.Core.Storage;
 
 namespace BhMaps.Core.Operations;
 
@@ -24,20 +25,66 @@ public static class DefaultPack
     /// end is a rename on the same volume rather than a second copy.</summary>
     private const string CapturingName = Name + ".capturing";
 
+    /// <summary>What the old Default pack is called for the moment between the two renames of a swap.</summary>
+    private const string ReplacedName = Name + ".replaced";
+
     public static Pack? Find(IReadOnlyList<Pack> packs) =>
         packs.FirstOrDefault(p => p.Name.Equals(Name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>A pack an interrupted swap left under its temporary name counts: <see cref="Recover"/> puts it back.</summary>
     public static bool Exists(string libraryPath) =>
-        Directory.Exists(Path.Combine(PackScanner.PacksRoot(libraryPath), Name));
+        Directory.Exists(Path.Combine(PackScanner.PacksRoot(libraryPath), Name))
+        || Directory.Exists(Path.Combine(PackScanner.PacksRoot(libraryPath), ReplacedName));
 
-    /// <summary>Imports the whole game folder into packs\Default.capturing and, only once that import has run to
-    /// the end, replaces packs\Default with it. The caller confirms first. A capture that is cancelled or fails
-    /// takes only its own temporary folder with it, so the Default pack that was there is still the one on disk.</summary>
+    /// <summary>An app that went away between the two renames of a capture left the good pack under its temporary
+    /// name. Every scan puts it back before it looks, and clears a leftover the capture could not delete, which
+    /// would otherwise come back once the user deletes Default. A failure leaves it for the next one.</summary>
+    public static void Recover(string libraryPath)
+    {
+        var packRoot = Path.Combine(PackScanner.PacksRoot(libraryPath), Name);
+        var replacedRoot = Path.Combine(PackScanner.PacksRoot(libraryPath), ReplacedName);
+        if (!Directory.Exists(replacedRoot))
+        {
+            return;
+        }
+
+        if (Directory.Exists(packRoot))
+        {
+            PackDeleter.Delete(libraryPath, ReplacedName);
+            return;
+        }
+
+        try
+        {
+            Directory.Move(replacedRoot, packRoot);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.WriteLine($"BhMaps: the Default pack could not be put back: {ex.Message}");
+        }
+    }
+
+    /// <summary>Copies the game folder into packs\Default.capturing and, only once every file of it is there,
+    /// replaces packs\Default with it. The caller confirms first. A capture that is cancelled, or that could not
+    /// copy a file, takes only its own temporary folder with it, so the Default pack that was there is still the
+    /// one on disk, whole. With no Default pack to lose, whatever could be copied is kept.</summary>
     public static ApplyResult Capture(string gamePath, string libraryPath, IProgress<string>? progress = null, CancellationToken ct = default)
     {
         var packsRoot = PackScanner.PacksRoot(libraryPath);
         var packRoot = Path.Combine(packsRoot, Name);
         var capturingRoot = Path.Combine(packsRoot, CapturingName);
+        var replacedRoot = Path.Combine(packsRoot, ReplacedName);
+
+        Recover(libraryPath);
+        if (Directory.Exists(replacedRoot))
+        {
+            if (!Directory.Exists(packRoot))
+            {
+                return new ApplyResult(0, [new FileFailure(replacedRoot, "The Default pack could not be put back.")]);
+            }
+
+            return new ApplyResult(0, [new FileFailure(replacedRoot, "The last capture's leftovers could not be deleted.")]);
+        }
 
         // A temporary folder an earlier run left behind holds half a capture, so it is thrown away rather than
         // merged into.
@@ -46,11 +93,10 @@ public static class DefaultPack
             return new ApplyResult(0, [new FileFailure(capturingRoot, staleError)]);
         }
 
-        var plan = ImportRouter.Plan(gamePath, GameTreeScanner.Scan(gamePath));
         ApplyResult result;
         try
         {
-            result = ImportRouter.Execute(plan, CapturingName, libraryPath, progress, ct);
+            result = CopyGame(gamePath, capturingRoot, progress, ct);
         }
         catch
         {
@@ -60,26 +106,92 @@ public static class DefaultPack
             throw;
         }
 
-        // Replace rather than merge: a stale folder left behind would read as game art forever. Deleted only
-        // now, with the whole capture already on disk beside it.
-        if (Directory.Exists(packRoot) && PackDeleter.Delete(libraryPath, Name) is { } deleteError)
+        // A capture with a hole in it must not replace a pack without one: the art it lacks could never be reset.
+        var replacing = Directory.Exists(packRoot);
+        if (result.Copied == 0 && result.Failed == 0)
         {
-            PackDeleter.Delete(libraryPath, CapturingName);
-            return new ApplyResult(0, [new FileFailure(packRoot, deleteError)]);
+            result = new ApplyResult(0, [new FileFailure(gamePath, "The game folder holds no pictures.")]);
         }
 
+        if (result.Failed > 0 && (replacing || result.Copied == 0))
+        {
+            PackDeleter.Delete(libraryPath, CapturingName);
+            return result with { Copied = 0 };
+        }
+
+        // Replace rather than merge: a stale folder left behind would read as game art forever. The old pack is
+        // renamed out of the way and deleted last, because a rename moves all of it or none of it, while a
+        // delete that meets a file in use has already taken the files before it.
         try
         {
-            Directory.Move(capturingRoot, packRoot);
+            if (replacing)
+            {
+                Directory.Move(packRoot, replacedRoot);
+            }
+
+            try
+            {
+                Directory.Move(capturingRoot, packRoot);
+            }
+            catch (Exception ex) when (replacing && ex is IOException or UnauthorizedAccessException)
+            {
+                Directory.Move(replacedRoot, packRoot);
+                throw;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // The old pack is already gone and the capture is the only copy left, so it stays where it is for
-            // the next capture to find rather than being deleted with the failure.
+            if (Directory.Exists(packRoot))
+            {
+                PackDeleter.Delete(libraryPath, CapturingName);
+            }
+
             return new ApplyResult(0, [new FileFailure(packRoot, ex.Message)]);
         }
 
+        if (replacing)
+        {
+            // The new pack is in place; a leftover that will not go is what the next capture clears first.
+            PackDeleter.Delete(libraryPath, ReplacedName);
+        }
+
         return result;
+    }
+
+    /// <summary>Whether this capture ran into something and left the library as it was.</summary>
+    public static bool NothingCaptured(ApplyResult result) => result is { Copied: 0, Failed: > 0 };
+
+    /// <summary>Every image one level down in the game folder, into the same place under targetRoot. Not the
+    /// import router, which looks at any depth: a backup folder somebody keeps inside a map's folder holds the
+    /// same file names, and must not be taken for the art the game is using.</summary>
+    private static ApplyResult CopyGame(
+        string gamePath, string targetRoot, IProgress<string>? progress, CancellationToken ct)
+    {
+        Directory.CreateDirectory(targetRoot);
+        var copied = 0;
+        var failures = new List<FileFailure>();
+        foreach (var folder in GameTreeScanner.Scan(gamePath).Folders)
+        {
+            foreach (var file in folder.Files)
+            {
+                ct.ThrowIfCancellationRequested();
+                var relativePath = Path.Combine(folder.Name, file.Name);
+                progress?.Report(relativePath);
+                var target = Path.Combine(targetRoot, relativePath);
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    FileOps.Copy(file.FullPath, target);
+                    copied++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    failures.Add(new FileFailure(target, ex.Message));
+                }
+            }
+        }
+
+        return new ApplyResult(copied, failures);
     }
 
     /// <summary>The art of the catalog's maps that the Default pack has no copy of at all: what a game update

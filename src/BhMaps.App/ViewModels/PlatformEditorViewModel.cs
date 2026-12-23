@@ -12,6 +12,7 @@ using BhMaps.Core.Model;
 using BhMaps.Core.Operations;
 using BhMaps.Core.Packs;
 using BhMaps.Core.Scanning;
+using BhMaps.Core.Storage;
 using BhMaps.Core.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -612,7 +613,7 @@ public partial class PlatformEditorViewModel : ObservableObject
         {
             if (Directory.Exists(_tempRoot))
             {
-                Directory.Delete(_tempRoot, recursive: true);
+                FileOps.DeleteFolder(_tempRoot);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1661,7 +1662,7 @@ public partial class PlatformEditorViewModel : ObservableObject
                 {
                     foreach (var row in copies)
                     {
-                        File.Copy(row.OriginalPath, row.WorkingCopyPath!, overwrite: true);
+                        FileOps.Copy(row.OriginalPath, row.WorkingCopyPath!);
                     }
                 });
             }

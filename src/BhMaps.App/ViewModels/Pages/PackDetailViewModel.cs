@@ -12,6 +12,7 @@ using BhMaps.Core.Operations;
 using BhMaps.Core.Packs;
 using BhMaps.Core.Scanning;
 using BhMaps.Core.Settings;
+using BhMaps.Core.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -737,7 +738,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
             var path = Path.Combine(root, relativePath);
             try
             {
-                File.Delete(path);
+                FileOps.Delete(path);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

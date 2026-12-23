@@ -1,5 +1,6 @@
 using BhMaps.Core.Model;
 using BhMaps.Core.Scanning;
+using BhMaps.Core.Storage;
 
 namespace BhMaps.Core.Operations;
 
@@ -89,7 +90,7 @@ public static class ImportRouter
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Copy(row.SourcePath, target, overwrite: true);
+                FileOps.Copy(row.SourcePath, target);
                 copied++;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
