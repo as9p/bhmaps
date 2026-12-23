@@ -71,6 +71,10 @@ public sealed partial class CustomPictureTileViewModel : PictureTileViewModel
     /// instead of Delete background.</summary>
     private bool InLibrary => _picture.LibraryPaths.Count > 0;
 
+    /// <summary>False for a picture whose every copy is in a pack outside packs\, which is read-only.</summary>
+    private bool CanChange => _picture.LibraryPaths.Any(
+        path => _picture.ReadOnlyPaths?.Contains(path, StringComparer.OrdinalIgnoreCase) != true);
+
     public override void RebuildMenu()
     {
         // No "Apply to <map>": a tile that names a map carries the Apply button, and a menu holds only what the
@@ -80,7 +84,7 @@ public sealed partial class CustomPictureTileViewModel : PictureTileViewModel
         items.Add(new TileMenuCommand("Apply to all maps", ApplyToAllCommand));
         items.Add(new TileMenuCommand("Edit", EditCommand));
         items.Add(new TileMenuCommand("Show in folder", ShowInFolderCommand));
-        if (InLibrary)
+        if (InLibrary && CanChange)
         {
             // A picture that is only in the game folder has no library file to rename, so the name it shows is
             // the game's own file name until it is saved into a pack.
@@ -91,7 +95,7 @@ public sealed partial class CustomPictureTileViewModel : PictureTileViewModel
             items.Add(TileMenuCommand.Separator());
             items.Add(new TileMenuCommand("Delete background", DeleteCommand, IsDestructive: true));
         }
-        else
+        else if (!InLibrary)
         {
             items.Add(new TileMenuCommand("Save to Custom Pack", SaveToLibraryCommand));
         }

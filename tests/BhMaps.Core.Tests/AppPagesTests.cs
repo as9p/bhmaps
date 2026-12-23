@@ -1,0 +1,182 @@
+using BhMaps.App.ViewModels;
+using BhMaps.App.ViewModels.Pages;
+using BhMaps.Core.Hashing;
+using BhMaps.Core.Packs;
+using BhMaps.Core.Tests.Helpers;
+
+namespace BhMaps.Core.Tests;
+
+/// <summary>What the pages offer and say after a click.</summary>
+public class AppPagesTests
+{
+    private const string Slot = "BG_Grove.jpg";
+
+    private static List<string> TitlesOn(AppHarness app, string folder) =>
+        [.. app.Shell.Backgrounds.Rows.Single(r => r.FolderName == folder).Pictures.Select(p => p.Title)];
+
+    /// <summary>Add pictures, then on one map: only that map's row is built again, but every row offers it.</summary>
+    [Fact]
+    public void ANewPictureOnOneMapIsOfferedOnEveryMap() =>
+        AppHarness.Run(
+            app =>
+            {
+                Directory.CreateDirectory(app.InGame("Grove"));
+                Directory.CreateDirectory(app.InGame("Wharf"));
+            },
+            async app =>
+            {
+                var picture = app.InPack("Mine", "Backgrounds", "sunset.jpg");
+                SyntheticImage.SaveQuadrants(picture, 40, 20);
+
+                await app.Shell.ApplyPictureAsync(
+                    picture, [app.Shell.Snapshot!.Catalog.Maps.Single(m => m.FolderName == "Grove")], "sunset", "Mine");
+
+                Assert.Contains("sunset", TitlesOn(app, "Grove"));
+                Assert.Contains("sunset", TitlesOn(app, "Wharf"));
+                Assert.Equal("My Backgrounds (1)", app.Shell.Backgrounds.PicturesLabel);
+            });
+
+    /// <summary>The Default pack's own files are the game's, whichever way the page is brought up to date.</summary>
+    [Fact]
+    public void TheGamesOwnFilesNeverCountAsMyBackgrounds() =>
+        AppHarness.Run(
+            app =>
+            {
+                SyntheticImage.SaveQuadrants(app.InPack("Default", "Backgrounds", "BG_Old.jpg"), 40, 20);
+                SyntheticImage.SaveQuadrants(app.InGame("Backgrounds", "BG_Old.jpg"), 40, 20);
+                Directory.CreateDirectory(app.InGame("Grove"));
+            },
+            async app =>
+            {
+                Assert.Equal("My Backgrounds (0)", app.Shell.Backgrounds.PicturesLabel);
+
+                SyntheticImage.SaveQuadrants(app.InPack("Default", "Backgrounds", "BG_Older.jpg"), 60, 20);
+                await app.Shell.RescanAsync(["Grove"]);
+
+                Assert.Equal("My Backgrounds (0)", app.Shell.Backgrounds.PicturesLabel);
+            });
+
+    [Fact]
+    public void ResetAllWithoutADefaultPackDoesNotSayDefaultPack() =>
+        AppHarness.Run(
+            app => SyntheticImage.SaveQuadrants(app.InGame("Grove", "a.png"), 20, 10),
+            async app =>
+            {
+                Assert.Null(app.Shell.Snapshot!.DefaultPack);
+
+                await app.Shell.Maps.ResetAllCommand.ExecuteAsync(null);
+
+                Assert.False(File.Exists(app.InGame("Grove", "a.png")));
+                Assert.DoesNotContain("Default pack", app.Shell.Status.Text);
+            });
+
+    /// <summary>A pack found outside packs\ is read-only, so nothing that takes art out of it is offered: the delete
+    /// would fail and still put the map in the game back to default.</summary>
+    [Fact]
+    public void AReadOnlyPackOffersNoDeleteOrMove() =>
+        AppHarness.Run(
+            app =>
+            {
+                Directory.CreateDirectory(app.InGame("Grove"));
+                SyntheticImage.SaveQuadrants(Path.Combine(app.Library, "Found", "mapArt", "Grove", "a.png"), 20, 10);
+                SyntheticImage.SaveQuadrants(Path.Combine(app.Library, "Found", "mapArt", "Backgrounds", "sunset.jpg"), 40, 20);
+            },
+            app =>
+            {
+                var pack = app.Shell.Snapshot!.Packs.Single();
+                Assert.True(pack.IsDiscovered);
+                var page = app.Shell.PackDetail;
+                page.Pack = pack;
+                page.Refresh(app.Shell.Snapshot);
+
+                foreach (var tile in page.Items.ToList())
+                {
+                    page.BuildTileMenu(tile);
+                    Assert.DoesNotContain(tile.MenuItems, i => i.IsDestructive || i.Text.StartsWith("Move"));
+                    page.CopyTileToClipboard(tile, cut: true);
+                    Assert.Null(app.Shell.PackClipboard);
+                }
+
+                Assert.Equal(2, page.Items.Count);
+                var picture = app.Shell.Backgrounds.Rows.SelectMany(r => r.Pictures).OfType<CustomPictureTileViewModel>().First();
+                picture.RebuildMenu();
+                Assert.DoesNotContain(picture.MenuItems, i => i.IsDestructive || i.Text == "Rename");
+                return Task.CompletedTask;
+            });
+
+    private static BackgroundEditorViewModel Editor(AppHarness app, string path, string? packName) =>
+        new(
+            app.Services,
+            app.Dialogs,
+            [MapSlotChoice.AllMaps, new MapSlotChoice(Slot, "Twilight Grove")],
+            ["Mine"],
+            new BackgroundEditorRequest(path, packName, Slot, app.Shell.Snapshot!.Packs.Single(p => p.Name == "Mine")));
+
+    /// <summary>Mine holds a background for Grove that was made from <paramref name="picture"/> with a darken.</summary>
+    private static void Edited(AppHarness app, string picture)
+    {
+        var file = app.InPack("Mine", "Backgrounds", Slot);
+        SyntheticImage.SaveQuadrants(file, 40, 20);
+        Directory.CreateDirectory(app.InGame("Backgrounds"));
+        File.Copy(file, app.InGame("Backgrounds", Slot));
+        var record = BackgroundEditRecord.Load(app.InPack("Mine"));
+        record.Set(
+            Path.Combine("Backgrounds", Slot),
+            new BackgroundSlotEntry { SavedAt = DateTimeOffset.Now, Picture = picture, Darken = 40, Hash = FileHasher.Hash(file) });
+        record.Save(app.InPack("Mine"));
+    }
+
+    /// <summary>The saved file already has the darken in it, so the values go back on the picture it was made from.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EditingASavedBackgroundStartsFromItsPicture(bool fromTheGame) =>
+        AppHarness.Run(
+            app => Edited(app, SyntheticImage.SaveQuadrants(Path.Combine(app.Root, "original.png"), 60, 30)),
+            app =>
+            {
+                var editor = Editor(
+                    app,
+                    fromTheGame ? app.InGame("Backgrounds", Slot) : app.InPack("Mine", "Backgrounds", Slot),
+                    fromTheGame ? null : "Mine");
+
+                Assert.Equal(40, editor.DarkenPercent);
+                Assert.Equal(Path.Combine(app.Root, "original.png"), editor.SourcePath);
+
+                editor.StartFreshCommand.Execute(null);
+
+                Assert.Equal(0, editor.DarkenPercent);
+                Assert.Equal(Path.Combine(app.Root, "original.png"), editor.SourcePath);
+                return Task.CompletedTask;
+            });
+
+    [Theory]
+    [InlineData("gone")]
+    [InlineData("itself")]
+    [InlineData("replaced since")]
+    public void ValuesAlreadyInTheFileAreNotAppliedAgain(string why) =>
+        AppHarness.Run(
+            app =>
+            {
+                var file = app.InPack("Mine", "Backgrounds", Slot);
+                Edited(app, why == "itself" ? file : Path.Combine(app.Root, "original.png"));
+                if (why == "replaced since")
+                {
+                    SyntheticImage.SaveQuadrants(Path.Combine(app.Root, "original.png"), 60, 30);
+                    SyntheticImage.SaveQuadrants(file, 80, 20);
+                }
+            },
+            app =>
+            {
+                var file = app.InPack("Mine", "Backgrounds", Slot);
+
+                var editor = Editor(app, file, "Mine");
+
+                Assert.Equal(file, editor.SourcePath);
+                Assert.Equal(0, editor.DarkenPercent);
+                Assert.False(editor.HasValuesFrom);
+                Assert.Equal("Mine", editor.PackName);
+                return Task.CompletedTask;
+            });
+}

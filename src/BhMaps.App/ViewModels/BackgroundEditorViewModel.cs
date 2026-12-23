@@ -4,6 +4,7 @@ using BhMaps.App.Services;
 using BhMaps.Core.Hashing;
 using BhMaps.Core.Imaging;
 using BhMaps.Core.LevelData;
+using BhMaps.Core.Model;
 using BhMaps.Core.Operations;
 using BhMaps.Core.Packs;
 using BhMaps.Core.Scanning;
@@ -60,6 +61,10 @@ public partial class BackgroundEditorViewModel : ObservableObject
     /// <summary>3.7.3: the file name Add as new chose, which wins over the slot's for the one save it runs.</summary>
     private string? _fileNameOverride;
 
+    /// <summary>What Start fresh opens on: the picture asked for, or the one behind it when that is a saved file.
+    /// </summary>
+    private string _freshSource;
+
     public BackgroundEditorViewModel(
         AppServices services,
         IDialogs dialogs,
@@ -70,6 +75,7 @@ public partial class BackgroundEditorViewModel : ObservableObject
         _services = services;
         _dialogs = dialogs;
         _request = request;
+        _freshSource = request.SourcePath;
         Maps = maps;
         PackChoices = packNames.ToList();
         // No slot means the source belongs to no map, so All maps is the row that keeps it that way (spec 5).
@@ -417,12 +423,13 @@ public partial class BackgroundEditorViewModel : ObservableObject
     [RelayCommand]
     private void ResetBlur() => BlurPercent = 0;
 
-    /// <summary>Spec 8: the remembered values go and the editor is the one a first save would have opened. A
-    /// request that named a picture keeps it, because that picture is what the user opened.</summary>
+    /// <summary>Spec 8: the remembered values go and the editor is the one a first save would have opened, on the
+    /// picture those values were for. A request that named a picture of its own keeps it, because that picture is
+    /// what the user opened.</summary>
     [RelayCommand]
     private void StartFresh()
     {
-        SourcePath = _request.SourcePath;
+        SourcePath = _freshSource;
         Fit = PictureFit.Fill;
         PanX = 0.5;
         PanY = 0.5;
@@ -457,6 +464,26 @@ public partial class BackgroundEditorViewModel : ObservableObject
             return;
         }
 
+        // Save goes back to the pack the values came from, when the list still has it, because that is the set the
+        // user is carrying on with (spec 5.3).
+        if (PackChoices.Any(p => p.Equals(pack.Name, StringComparison.OrdinalIgnoreCase)))
+        {
+            PackName = pack.Name;
+        }
+
+        // A tile or a card opens the finished file, which has the values in it already: they go back on the picture
+        // it was made from, or on nothing when that has gone or was itself written over.
+        if (IsFinishedFile(request.SourcePath, pack, relative))
+        {
+            if (!HashIs(request.SourcePath, entry.Hash) || !File.Exists(entry.Picture) || HashIs(entry.Picture, entry.Hash))
+            {
+                return;
+            }
+
+            _freshSource = entry.Picture;
+            SourcePath = entry.Picture;
+        }
+
         Fit = FromRecord(entry.Mode);
         PanX = entry.PanX;
         PanY = entry.PanY;
@@ -473,13 +500,6 @@ public partial class BackgroundEditorViewModel : ObservableObject
         HasValuesFrom = true;
         ValuesFromText = $"Values from {pack.Name}, saved {entry.SavedAt.ToLocalTime():d MMM HH:mm}.";
 
-        // Save goes back to the pack the values came from, when the list still has it, because that is the set the
-        // user is carrying on with (spec 5.3).
-        if (PackChoices.Any(p => p.Equals(pack.Name, StringComparison.OrdinalIgnoreCase)))
-        {
-            PackName = pack.Name;
-        }
-
         if (request.SourcePath.Length > 0)
         {
             // Opened from a picture tile: that picture is the source, whatever the entry remembers.
@@ -494,6 +514,26 @@ public partial class BackgroundEditorViewModel : ObservableObject
 
         ValuesFromText = $"{Path.GetFileName(entry.Picture)}, {PictureGoneText}";
         ShowSavedFile(Path.Combine(pack.FullPath, relative));
+    }
+
+    /// <summary>Whether the path is the slot's own file, in the pack or in the game.</summary>
+    private bool IsFinishedFile(string path, Pack pack, string relative) =>
+        path.Length > 0
+        && (Same(path, Path.Combine(pack.FullPath, relative)) || Same(path, Path.Combine(_services.GamePath, relative)));
+
+    private static bool Same(string path, string other) =>
+        Path.GetFullPath(path).Equals(Path.GetFullPath(other), StringComparison.OrdinalIgnoreCase);
+
+    private static bool HashIs(string path, string hash)
+    {
+        try
+        {
+            return FileHasher.Hash(path).Equals(hash, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>The stage for an entry whose picture has gone: the file that save left in the pack, decoded for the
@@ -714,7 +754,7 @@ public partial class BackgroundEditorViewModel : ObservableObject
             // Not a picture: the preview says so.
             source = null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Error = ex.Message;
             return;
