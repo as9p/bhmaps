@@ -165,6 +165,22 @@ public class UndoSafetyTests
         });
 
     [Fact]
+    public void ALibraryWriteThatFailsWhileTheGameFolderIsGoneKeepsItsOwnReason() =>
+        AppHarness.Run(Arrange, async app =>
+        {
+            Directory.Delete(app.Game, recursive: true);
+            await app.Shell.RescanAsync();
+
+            await app.Shell.RunLibraryWriteAsync(
+                "Deleting",
+                [Path.Combine("packs", "Mine", "Grove", "a.png")],
+                (_, _) => throw new IOException("in use"),
+                "Deleted.");
+
+            Assert.Contains("in use", app.Shell.Status.Text);
+        });
+
+    [Fact]
     public void AnApplyStillRescansWhenTheSettingsFileIsInUse() =>
         AppHarness.Run(Arrange, async app =>
         {

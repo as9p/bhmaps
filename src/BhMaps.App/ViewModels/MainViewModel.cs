@@ -1747,6 +1747,7 @@ public partial class MainViewModel : ObservableObject
         // the rescan every write ends with, must not swallow the line the write left.
         var resume = Status.Capture();
         var live = true;
+        _stoppedByMissingFolder = false;
         _cts = new CancellationTokenSource();
         IsBusy = true;
         Status.Running(label);
@@ -1777,6 +1778,7 @@ public partial class MainViewModel : ObservableObject
             // The game folder went away under the operation. Spec 7.8 calls that a state the top bar reports, not a
             // failure worth a line of its own: every write stays off until a scan finds the folder again.
             GameFolderMissing = true;
+            _stoppedByMissingFolder = true;
             return false;
         }
         catch (Exception ex)
@@ -1849,7 +1851,7 @@ public partial class MainViewModel : ObservableObject
         {
             Status.Done(Sentences.First(doneText), undoable && Services.Undo.Latest is not null);
         }
-        else if (Status.Kind is StatusKind.Cancelled && undoable && Services.Undo.Latest is not null)
+        else if (Status.Kind is StatusKind.Cancelled && !_stoppedByMissingFolder && undoable && Services.Undo.Latest is not null)
         {
             // Begin has already replaced the previous snapshot, and the work does not say how far it got, so the
             // line says only what is certain: whatever was written is in the snapshot the capture took.
@@ -2123,6 +2125,9 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>After a write that failed once its work had begun: some of it may be on disk, so the failure line
     /// stops claiming nothing changed and Undo stands beside Retry.</summary>
+    /// <summary>The last busy run ended because the game folder went away, which leaves no line of its own.</summary>
+    private bool _stoppedByMissingFolder;
+
     private void SayBrokeOff(string label)
     {
         if (Services.Undo.Latest is null)
@@ -2130,7 +2135,7 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        if (GameFolderMissing)
+        if (_stoppedByMissingFolder)
         {
             // This way out says nothing of its own, so the line on the strip is an older one, and its Undo and
             // Retry would act on this write's snapshot.
@@ -2357,7 +2362,8 @@ public partial class MainViewModel : ObservableObject
                 DoneLine(WithThumbnailsDone(WithPicturesDone(doneText, pictureWrites), thumbnailWrites), GameRunning),
                 undoable && Services.Undo.Latest is not null);
         }
-        else if (Status.Kind is StatusKind.Cancelled && undoPaths is not null && Services.Undo.Latest is not null)
+        else if (Status.Kind is StatusKind.Cancelled && !_stoppedByMissingFolder && undoPaths is not null
+            && Services.Undo.Latest is not null)
         {
             // Begin has already replaced the previous snapshot, and the work does not report how many maps it got
             // through, so the line claims no count: what it can say is that anything already written is in the

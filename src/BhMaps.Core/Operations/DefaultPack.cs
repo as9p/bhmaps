@@ -37,13 +37,20 @@ public static class DefaultPack
         || Directory.Exists(Path.Combine(PackScanner.PacksRoot(libraryPath), ReplacedName));
 
     /// <summary>An app that went away between the two renames of a capture left the good pack under its temporary
-    /// name. Every scan puts it back before it looks. A failure leaves it for the next one.</summary>
+    /// name. Every scan puts it back before it looks, and clears a leftover the capture could not delete, which
+    /// would otherwise come back once the user deletes Default. A failure leaves it for the next one.</summary>
     public static void Recover(string libraryPath)
     {
         var packRoot = Path.Combine(PackScanner.PacksRoot(libraryPath), Name);
         var replacedRoot = Path.Combine(PackScanner.PacksRoot(libraryPath), ReplacedName);
-        if (!Directory.Exists(replacedRoot) || Directory.Exists(packRoot))
+        if (!Directory.Exists(replacedRoot))
         {
+            return;
+        }
+
+        if (Directory.Exists(packRoot))
+        {
+            PackDeleter.Delete(libraryPath, ReplacedName);
             return;
         }
 
@@ -76,10 +83,7 @@ public static class DefaultPack
                 return new ApplyResult(0, [new FileFailure(replacedRoot, "The Default pack could not be put back.")]);
             }
 
-            if (PackDeleter.Delete(libraryPath, ReplacedName) is { } leftoverError)
-            {
-                return new ApplyResult(0, [new FileFailure(replacedRoot, leftoverError)]);
-            }
+            return new ApplyResult(0, [new FileFailure(replacedRoot, "The last capture's leftovers could not be deleted.")]);
         }
 
         // A temporary folder an earlier run left behind holds half a capture, so it is thrown away rather than

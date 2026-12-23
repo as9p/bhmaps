@@ -105,6 +105,21 @@ public class DefaultPackCaptureTests
     }
 
     [Fact]
+    public void ALeftoverBesideTheRealPackIsClearedSoADeletedDefaultStaysDeleted()
+    {
+        using var tmp = new TempDir();
+        var lib = Path.Combine(tmp.Path, "lib");
+        new FakeGameTree(PackPath(lib)).File("Grove", "a.png", "new");
+        new FakeGameTree(Path.Combine(PackScanner.PacksRoot(lib), DefaultPack.Name + ".replaced")).File("Grove", "a.png", "old");
+
+        DefaultPack.Recover(lib);
+        Assert.Null(PackDeleter.Delete(lib, DefaultPack.Name));
+        DefaultPack.Recover(lib);
+
+        Assert.False(DefaultPack.Exists(lib));
+    }
+
+    [Fact]
     public void APackLeftUnderItsTemporaryNameCountsAndIsPutBack()
     {
         using var tmp = new TempDir();
