@@ -467,8 +467,18 @@ public partial class BackgroundEditorViewModel : ObservableObject
             return;
         }
 
+        // A picture of the pack's own that was saved here (Add as new, All maps) has an entry for itself, and that
+        // is the one that says what went into it.
+        var record = BackgroundEditRecord.Load(pack.FullPath);
         var relative = AssetPath.Background(Slot);
-        if (BackgroundEditRecord.Load(pack.FullPath).Entry(relative) is not { } entry)
+        if (request.SourcePath.Length > 0
+            && Path.GetRelativePath(pack.FullPath, request.SourcePath) is var own
+            && record.Entry(own) is not null)
+        {
+            relative = own;
+        }
+
+        if (record.Entry(relative) is not { } entry)
         {
             return;
         }
@@ -525,7 +535,7 @@ public partial class BackgroundEditorViewModel : ObservableObject
         ShowSavedFile(Path.Combine(pack.FullPath, relative));
     }
 
-    /// <summary>Whether the path is the slot's own file, in the pack or in the game.</summary>
+    /// <summary>Whether the path is the file the entry is about, in the pack or in the game.</summary>
     private bool IsFinishedFile(string path, Pack pack, string relative) =>
         path.Length > 0
         && (Same(path, Path.Combine(pack.FullPath, relative)) || Same(path, Path.Combine(_services.GamePath, relative)));

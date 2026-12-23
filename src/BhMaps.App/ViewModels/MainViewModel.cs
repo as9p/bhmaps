@@ -180,13 +180,17 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private const string ClosingText = "BhMaps closes when this is done";
+    private const string ClosingText = "Closing when done.";
 
     /// <summary>Whether the operation running now writes nothing.</summary>
     private bool _readsOnly;
 
+    /// <summary>Rescans under way, counted over all their steps: between those <see cref="IsBusy"/> is false for a
+    /// moment.</summary>
+    private int _rescans;
+
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNotBusy), nameof(CanWrite))]
+    [NotifyPropertyChangedFor(nameof(IsNotBusy), nameof(CanWrite), nameof(CanCloseNow))]
     [NotifyCanExecuteChangedFor(
         nameof(RescanFromKeyCommand),
         nameof(RefreshGameCommand),
@@ -1414,6 +1418,20 @@ public partial class MainViewModel : ObservableObject
     /// showing those maps can put them first (spec 11); null when nothing was written or the caller cannot say.</summary>
     public async Task RescanAsync(IReadOnlyList<string>? writtenFolders = null)
     {
+        _rescans++;
+        try
+        {
+            await RescanCoreAsync(writtenFolders);
+        }
+        finally
+        {
+            _rescans--;
+            OnPropertyChanged(nameof(CanCloseNow));
+        }
+    }
+
+    private async Task RescanCoreAsync(IReadOnlyList<string>? writtenFolders)
+    {
         // Before the scan, because a missing folder scans to an empty tree rather than throwing, and after it,
         // because the folder can go or come back while the scan is reading it.
         GameFolderMissing = !GameFolderExists();
@@ -1681,7 +1699,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Whether the window may close now. Not while files are being written, which would leave one of them cut
     /// off halfway; a scan only reads, so it is dropped, unless it is the end of a write the window is waiting for,
     /// which may still have something to say.</summary>
-    public bool CanCloseNow => !IsBusy || (_readsOnly && !CloseWhenDone);
+    public bool CanCloseNow => CloseWhenDone ? !IsBusy && _rescans == 0 : !IsBusy || _readsOnly;
 
     /// <summary>The window was asked to close during a write, and does once the write is over.</summary>
     public bool CloseWhenDone { get; private set; }
@@ -1811,7 +1829,7 @@ public partial class MainViewModel : ObservableObject
                 if (live)
                 {
                     var line = prefixProgress ? $"{label}: {message}" : message;
-                    Status.Text = CloseWhenDone ? $"{line}. {ClosingText}" : line;
+                    Status.Text = CloseWhenDone ? $"{ClosingText} {line}" : line;
                 }
             });
         try

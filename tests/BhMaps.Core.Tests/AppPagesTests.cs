@@ -129,6 +129,80 @@ public class AppPagesTests
                 Assert.True(app.Shell.AskToClose());
             });
 
+    /// <summary>The scan a write ends with has steps of its own; closing between them would drop what the write still
+    /// has to say, such as the files it could not write.</summary>
+    [Fact]
+    public void ClosingWaitsForTheWholeOfAWrite() =>
+        AppHarness.Run(
+            app =>
+            {
+                SyntheticImage.SaveQuadrants(app.InGame("Grove", "p.png"), 40, 20);
+                SyntheticImage.SaveQuadrants(app.InPack("Default", "Grove", "p.png"), 40, 20);
+            },
+            async app =>
+            {
+                Task write = Task.CompletedTask;
+                var early = 0;
+                var asked = 0;
+                app.Shell.PropertyChanged += (_, e) =>
+                {
+                    // As the window does it: behind whatever the write goes on to do.
+                    _ = System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+                        System.Windows.Threading.DispatcherPriority.Background,
+                        () =>
+                        {
+                            if (app.Shell.CloseWhenDone && app.Shell.CanCloseNow)
+                            {
+                                asked++;
+                                early += write.IsCompleted ? 0 : 1;
+                            }
+                        });
+                };
+                for (var i = 0; i < 10; i++)
+                {
+                    var gate = new TaskCompletionSource();
+                    write = app.Shell.RunGameWriteAsync("Applying", [], (_, _) => gate.Task, "Applied.");
+                    await Task.Delay(20);
+                    Assert.False(app.Shell.AskToClose());
+                    gate.SetResult();
+                    await write;
+                    await Task.Delay(20);
+                    app.Shell.StayOpen();
+                }
+
+                Assert.NotEqual(0, asked);
+                Assert.Equal(0, early);
+            });
+
+    /// <summary>A picture saved with Add as new has its values in it too, under its own entry.</summary>
+    [Fact]
+    public void EditingAPictureAddedAsNewDoesNotApplyTheSlotsValuesToIt() =>
+        AppHarness.Run(
+            app =>
+            {
+                var original = Path.Combine(app.Root, "original.jpg");
+                SyntheticImage.SaveQuadrants(original, 400, 200);
+                var record = new BackgroundEditRecord();
+                foreach (var name in new[] { Slot, "Grove dark.jpg" })
+                {
+                    var file = app.InPack("Mine", "Backgrounds", name);
+                    SyntheticImage.SaveQuadrants(file, 410, 200);
+                    record.Set(
+                        Path.Combine("Backgrounds", name),
+                        new BackgroundSlotEntry { Picture = original, Darken = name == Slot ? 40 : 25, Hash = FileHasher.Hash(file) });
+                }
+
+                record.Save(app.InPack("Mine"));
+            },
+            async app =>
+            {
+                await app.Shell.RescanAsync();
+                var editor = Editor(app, app.InPack("Mine", "Backgrounds", "Grove dark.jpg"), "Mine");
+
+                Assert.Equal(Path.Combine(app.Root, "original.jpg"), editor.SourcePath);
+                Assert.Equal(25, editor.DarkenPercent);
+            });
+
     [Fact]
     public void TheBackgroundEditorStaysOpenWhileItSaves() =>
         AppHarness.Run(

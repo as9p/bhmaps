@@ -47,7 +47,6 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>App.xaml.cs adds its own Closed handler to shut the application down; both run.</summary>
     /// <summary>A write that is running is finished first: the process ending under it would leave a file in the game
     /// cut off halfway.</summary>
     private void OnClosing(object? sender, CancelEventArgs e)
@@ -64,16 +63,16 @@ public partial class MainWindow : Window
 
     private void OnBusyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.IsBusy) && sender is MainViewModel { IsBusy: false } vm)
+        if (e.PropertyName == nameof(MainViewModel.CanCloseNow) && sender is MainViewModel { CanCloseNow: true } vm)
         {
-            // Behind whatever the write does next: its rescan, or the list of files that could not be written.
+            // Behind whatever the write's caller does next, such as the list of files that could not be written.
             Dispatcher.BeginInvoke(DispatcherPriority.Background, () => CloseAfterWrite(vm));
         }
     }
 
     private void CloseAfterWrite(MainViewModel vm)
     {
-        if (vm.IsBusy || !vm.CloseWhenDone)
+        if (!vm.CanCloseNow || !vm.CloseWhenDone)
         {
             return;
         }
@@ -88,6 +87,7 @@ public partial class MainWindow : Window
         Close();
     }
 
+    /// <summary>App.xaml.cs adds its own Closed handler to shut the application down; both run.</summary>
     private void OnClosed(object? sender, EventArgs e)
     {
         Closed -= OnClosed;

@@ -317,6 +317,14 @@ public partial class SettingsPageViewModel : PageViewModel
     /// one to end, so the swap must not start then. An update asked for while the shell is busy waits for it rather than stopping it.</summary>
     private bool ReadyToClose()
     {
+        // Closing the main window takes an open editor with it, whatever the editor says about a save under way.
+        if (Application.Current?.MainWindow is { OwnedWindows.Count: > 0 })
+        {
+            Shell.Dialogs.Error(
+                "Update not installed", "Another BhMaps window is open. Close it, then press Update again.");
+            return false;
+        }
+
         if (!Shell.IsBusy)
         {
             return true;
