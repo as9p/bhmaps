@@ -48,7 +48,11 @@ public sealed class HashCache
                     {
                         // Through the indexer rather than the copy constructor: one path stored twice
                         // under different casing overwrites instead of throwing.
-                        entries[path] = entry;
+                        // An entry with no hash in it is one to compute again.
+                        if (entry is { Sha256: not null })
+                        {
+                            entries[path] = entry;
+                        }
                     }
                 }
             }
@@ -80,6 +84,20 @@ public sealed class HashCache
         }
 
         return hash;
+    }
+
+    /// <summary>Null for a file that cannot be read right now: one another program holds, one that has gone since the
+    /// scan listed it, or one the cloud has not brought down.</summary>
+    public string? TryGetOrCompute(GameFile file)
+    {
+        try
+        {
+            return GetOrCompute(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Drops entries for files that no longer exist, then writes the cache atomically.</summary>

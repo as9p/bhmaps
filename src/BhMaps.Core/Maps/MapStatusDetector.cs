@@ -84,14 +84,14 @@ public static class MapStatusDetector
                 : new MapFileStatus(relative, MapFileState.Missing, Array.Empty<string>());
         }
 
-        var gameHash = hashes.GetOrCompute(gameFile);
+        var gameHash = hashes.TryGetOrCompute(gameFile);
         var matched = new List<string>();
         var isDefault = false;
 
         foreach (var pack in packs)
         {
             var packFile = pack.FindFolder(folderName)?.FindFile(fileName);
-            if (packFile is null || hashes.GetOrCompute(packFile) != gameHash)
+            if (packFile is null || gameHash is null || hashes.TryGetOrCompute(packFile) != gameHash)
             {
                 continue;
             }

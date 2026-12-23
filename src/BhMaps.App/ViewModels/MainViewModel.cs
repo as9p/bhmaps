@@ -1493,7 +1493,11 @@ public partial class MainViewModel : ObservableObject
 
             // A file a pack matches, or one this app wrote, is applied art rather than the game's own. Default
             // keeps lacking it, which is honest: the app has no way to know what the vanilla bytes were.
-            bool IsVanilla(string relative) => !packed.Contains(relative) && !applied.Entries.ContainsKey(relative);
+            // Nor can it tell about a file whose copy in some pack cannot be read.
+            bool IsVanilla(string relative) =>
+                !packed.Contains(relative)
+                && !applied.Entries.ContainsKey(relative)
+                && snapshot.Packs.All(p => FileIn(p, relative) is not { } file || Services.HashCache.TryGetOrCompute(file) is not null);
 
             return DefaultPack.FindMissing(tree, catalog, defaultPack, IsVanilla);
         });
@@ -1540,6 +1544,9 @@ public partial class MainViewModel : ObservableObject
         // in the pack now, and whatever failed is in _defaultTopUpTried, so there is no way round again.
         await RescanAsync();
     }
+
+    private static GameFile? FileIn(Pack pack, string relativePath) =>
+        pack.FindFolder(Path.GetDirectoryName(relativePath) ?? "")?.FindFile(Path.GetFileName(relativePath));
 
     /// <summary>Rebuilds the pages from the snapshot already in hand, for a setting that changes what the pages
     /// show rather than what is on disk (2.8's hidden packs). No scan, because nothing on disk moved.

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
@@ -44,13 +45,75 @@ public static class BackgroundFitter
     public const int OutputHeight = 1151;
     public const int JpegQuality = 90;
 
-    public static BitmapSource LoadSource(string sourcePath)
+    /// <summary>The picture the way it is meant to be looked at: a phone stores it lying down with a note of which way
+    /// is up. Anything Windows cannot decode is an IOException, a NotSupportedException or a FileFormatException,
+    /// whatever the decoder threw.</summary>
+    public static BitmapSource LoadSource(string sourcePath) => LoadSource(sourcePath, out _);
+
+    /// <summary><paramref name="turned"/> is true when the picture had to be turned, so the file's own bytes do not
+    /// show it the way this does.</summary>
+    internal static BitmapSource LoadSource(string sourcePath, out bool turned)
     {
-        using var stream = File.OpenRead(sourcePath);
-        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-        var converted = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Bgra32, null, 0);
-        converted.Freeze();
-        return converted;
+        try
+        {
+            using var stream = File.OpenRead(sourcePath);
+            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            var frame = decoder.Frames[0];
+            BitmapSource converted = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+            turned = decoder is JpegBitmapDecoder && UprightTransform(frame) is not null;
+            if (turned)
+            {
+                converted = new CachedBitmap(
+                    new TransformedBitmap(converted, UprightTransform(frame)!), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            }
+
+            converted.Freeze();
+            return converted;
+        }
+        catch (Exception ex) when (ex is ArgumentException or OverflowException or InvalidOperationException or COMException)
+        {
+            // A GIF with no picture in it is an ArgumentException, for one.
+            throw new FileFormatException(new Uri(Path.GetFullPath(sourcePath)), ex.Message, ex);
+        }
+    }
+
+    /// <summary>What stands a JPEG up by its orientation note (EXIF tag 274), or null when it is upright already.
+    /// </summary>
+    private static Transform? UprightTransform(BitmapFrame frame)
+    {
+        const string Query = "/app1/ifd/{ushort=274}";
+        ushort orientation;
+        try
+        {
+            orientation = frame.Metadata is BitmapMetadata metadata && metadata.GetQuery(Query) is ushort value ? value : (ushort)1;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or IOException or ArgumentException or InvalidOperationException or COMException)
+        {
+            // A note that cannot be read is no note.
+            return null;
+        }
+
+        // Mirrored left to right first, then turned clockwise.
+        (bool Mirror, int Angle)? upright = orientation switch
+        {
+            2 => (true, 0),
+            3 => (false, 180),
+            4 => (true, 180),
+            5 => (true, 270),
+            6 => (false, 90),
+            7 => (true, 90),
+            8 => (false, 270),
+            _ => null,
+        };
+        if (upright is not { } way)
+        {
+            return null;
+        }
+
+        var matrix = Matrix.Identity;
+        matrix.Scale(way.Mirror ? -1 : 1, 1);
+        matrix.Rotate(way.Angle);
+        return new MatrixTransform(matrix);
     }
 
     /// <summary>The source decoded no larger than a canvas of this size needs: the scale a Cover fit would use,
