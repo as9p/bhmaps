@@ -51,8 +51,8 @@ public static class BackgroundApplier
     /// <summary>The bytes every slot gets: the source untouched when it already measures 2048x1151, otherwise one Cover fit.</summary>
     private static byte[] ReadFitted(string sourcePath)
     {
-        var source = BackgroundFitter.LoadSource(sourcePath);
-        return source.PixelWidth == BackgroundFitter.OutputWidth && source.PixelHeight == BackgroundFitter.OutputHeight
+        var source = BackgroundFitter.LoadSource(sourcePath, out var turned);
+        return !turned && source.PixelWidth == BackgroundFitter.OutputWidth && source.PixelHeight == BackgroundFitter.OutputHeight
             ? File.ReadAllBytes(sourcePath)
             : BackgroundFitter.Fit(sourcePath, new FitOptions(FitMode.Cover));
     }

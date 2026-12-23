@@ -29,6 +29,7 @@ public static class SettingsStore
         "writeGameThumbnails",
         "checkForUpdates", "lastUpdateCheck", "dismissedUpdate", "hiddenPacks",
         "myBackgroundsMigrated", "showGuides", "hiddenGuides",
+        "dismissedTransparentNotes",
     ];
 
     public static string DefaultAppDataDir =>

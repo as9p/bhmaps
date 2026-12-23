@@ -104,6 +104,9 @@ public sealed class LevelDataService
         var gameRoot = _gameRoot();
         var key = Volatile.Read(ref _state).Key;
         LevelDataResult result;
+
+        // Taken before the read: files that change while they are read then no longer match it.
+        var before = LevelDataReader.Stamp(gameRoot, key ?? 0);
         try
         {
             result = await Task.Run(() => LevelDataReader.Read(gameRoot, key, ct), ct).ConfigureAwait(false);
@@ -127,7 +130,14 @@ public sealed class LevelDataService
             return;
         }
 
-        var stamp = LevelDataReader.Stamp(gameRoot, result.Key);
+        if (result.Incomplete)
+        {
+            // Shown, but with no stamp and no cache, so the next look at the game reads it again.
+            Publish(new State(model, model.ReadAtUtc.ToLocalTime(), result.Error, result.Key, null), raiseChanged: true);
+            return;
+        }
+
+        var stamp = before with { Key = result.Key };
         try
         {
             LevelDataCache.Save(_cachePath, model, stamp);

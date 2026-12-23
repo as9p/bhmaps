@@ -700,16 +700,19 @@ public partial class BackgroundEditorViewModel : ObservableObject
         }
 
         var pack = PackOfPath(path);
-        BitmapSource? thumbnail;
-        (int Width, int Height)? size;
+        WorkingSource? source;
 
         // async void: nothing above this frame can catch, so a file that goes away between the drop and the read
-        // has to land in the Error line rather than on the dispatcher. Both callees are total today; this guard is
-        // for the awaits themselves and for the day one of them stops being.
+        // has to land in the Error line rather than on the dispatcher.
         try
         {
-            thumbnail = await Task.Run(() => ThumbnailProvider.Decode(path));
-            size = await Task.Run(() => ImageDimensions.Read(path));
+            // Loaded the way the preview loads it, so a phone picture lies the same way up in both.
+            source = await Task.Run(() => BackgroundFitter.LoadWorkingSource(path, ThumbnailProvider.DecodeWidth, 1));
+        }
+        catch (Exception ex) when (ex is FileFormatException or NotSupportedException)
+        {
+            // Not a picture: the preview says so.
+            source = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -722,8 +725,8 @@ public partial class BackgroundEditorViewModel : ObservableObject
             return;
         }
 
-        SourceThumbnail = thumbnail;
-        SourceDetail = size is { } s ? $"{pack}, {s.Width} x {s.Height}" : pack;
+        SourceThumbnail = source?.Bitmap;
+        SourceDetail = source is { } s ? $"{pack}, {s.NaturalWidth} x {s.NaturalHeight}" : pack;
     }
 
     /// <summary>The pack a path sits in, when it sits under the library's packs root.</summary>

@@ -13,13 +13,14 @@ public static class StatusDetector
 
         foreach (var gameFolder in gameTree.Folders)
         {
-            var gameHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            // A file that cannot be read matches nothing, and the rest of the scan goes on without it.
+            var gameHashes = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
             var packsPerFile = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in gameFolder.Files)
             {
                 // Through the indexer rather than ToDictionary: a case-sensitive directory can hold
                 // two names differing only in case, and last one wins beats throwing.
-                gameHashes[file.Name] = hashCache.GetOrCompute(file);
+                gameHashes[file.Name] = hashCache.TryGetOrCompute(file);
                 packsPerFile[file.Name] = new List<string>();
             }
 
@@ -36,8 +37,8 @@ public static class StatusDetector
                 var allMatch = true;
                 foreach (var packFile in packFolder.Files)
                 {
-                    var packHash = hashCache.GetOrCompute(packFile);
-                    if (gameHashes.TryGetValue(packFile.Name, out var gameHash) && gameHash == packHash)
+                    var packHash = hashCache.TryGetOrCompute(packFile);
+                    if (packHash is not null && gameHashes.TryGetValue(packFile.Name, out var gameHash) && gameHash == packHash)
                     {
                         packsPerFile[packFile.Name].Add(pack.Name);
                     }

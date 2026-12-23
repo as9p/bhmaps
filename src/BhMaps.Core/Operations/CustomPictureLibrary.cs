@@ -299,17 +299,7 @@ public static class CustomPictureLibrary
             : folder.Files.Where(f => JpgExtension.Equals(Path.GetExtension(f.Name), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Null for a file that has gone since the scan, which simply never becomes a picture.</summary>
-    private static string? Hash(HashCache hashes, GameFile file)
-    {
-        try
-        {
-            return hashes.GetOrCompute(file);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
+    private static string? Hash(HashCache hashes, GameFile file) => hashes.TryGetOrCompute(file);
 
     private sealed class Entry
     {

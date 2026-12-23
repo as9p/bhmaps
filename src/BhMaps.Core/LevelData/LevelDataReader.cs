@@ -31,6 +31,10 @@ public sealed record LevelDataStamp(uint Key, IReadOnlyList<FileStamp> Files)
 /// for Settings whenever anything went wrong, including a partial read that skipped a level.</summary>
 public sealed record LevelDataResult(LevelDataModel? Model, uint Key, string? Error)
 {
+    /// <summary>One of the files was there and could not be read, as while Steam is still writing it, so the model
+    /// lacks what the next read will have.</summary>
+    public bool Incomplete { get; init; }
+
     public bool Available => Model is not null;
 }
 
@@ -83,6 +87,7 @@ public static class LevelDataReader
         }
 
         var notes = new List<string>();
+        var incomplete = false;
         var levels = new List<LevelDesc>();
         var skipped = new List<string>();
         foreach (var entry in entries.Where(e => e.RootElement == "LevelDesc"))
@@ -113,12 +118,15 @@ public static class LevelDataReader
             notes.Add($"{DynamicName} holds no readable level entries.");
         }
 
-        var types = ReadOne(Path.Combine(gameRoot, InitName), key, "LevelTypes", LevelTypesParser.ParseTypes, notes);
-        var sets = ReadOne(Path.Combine(gameRoot, GameName), key, "LevelSetTypes", LevelTypesParser.ParseSets, notes);
+        var types = ReadOne(Path.Combine(gameRoot, InitName), key, "LevelTypes", LevelTypesParser.ParseTypes, notes, ref incomplete);
+        var sets = ReadOne(Path.Combine(gameRoot, GameName), key, "LevelSetTypes", LevelTypesParser.ParseSets, notes, ref incomplete);
 
         var model = new LevelDataModel(
             levels, types, sets, DateTimeOffset.UtcNow, GameVersion.Read(Path.Combine(gameRoot, SwfName)));
-        return new LevelDataResult(model, key, notes.Count == 0 ? null : string.Join(" ", notes));
+        return new LevelDataResult(model, key, notes.Count == 0 ? null : string.Join(" ", notes))
+        {
+            Incomplete = incomplete,
+        };
     }
 
     /// <summary>Size and mtime of the four files. A missing file stamps as (-1, -1).</summary>
@@ -153,7 +161,7 @@ public static class LevelDataReader
     /// <summary>The first entry with the given root element, parsed. Spec 3.6: a missing or unreadable side file
     /// is not fatal, it notes the reason and yields an empty list.</summary>
     private static IReadOnlyList<T> ReadOne<T>(
-        string path, uint key, string rootElement, Func<string, IReadOnlyList<T>> parse, List<string> notes)
+        string path, uint key, string rootElement, Func<string, IReadOnlyList<T>> parse, List<string> notes, ref bool incomplete)
     {
         try
         {
@@ -168,6 +176,8 @@ public static class LevelDataReader
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or XmlException or ArgumentException or NotSupportedException)
         {
+            // A file that is not there will not be there next time either.
+            incomplete |= ex is (IOException or UnauthorizedAccessException or InvalidDataException) && File.Exists(path);
             notes.Add($"{Path.GetFileName(path)} could not be read: {ex.Message}");
             return [];
         }
