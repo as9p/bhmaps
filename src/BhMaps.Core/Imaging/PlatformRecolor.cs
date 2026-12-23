@@ -192,8 +192,6 @@ public static class PlatformRecolor
 
         var from = PixelsOf(tone.IsNeutral ? untouched : Toned(untouched, tone));
         var to = PixelsOf(saved);
-        var compared = 0;
-        var off = 0;
         for (var i = 0; i < from.Length; i += 4)
         {
             if (from[i + 3] == 0 && to[i + 3] == 0)
@@ -201,11 +199,9 @@ public static class PlatformRecolor
                 continue;
             }
 
-            compared++;
             if (to[i + 3] > from[i + 3] + Margin || (opacity >= 1 && to[i + 3] < from[i + 3] - Margin))
             {
-                off++;
-                continue;
+                return false;
             }
 
             if (to[i + 3] == 0)
@@ -218,12 +214,12 @@ public static class PlatformRecolor
                 || Math.Abs(expected.G - to[i + 1]) > Margin
                 || Math.Abs(expected.R - to[i + 2]) > Margin)
             {
-                off++;
+                // One pixel is enough: a small mark painted on a large piece is somebody's work too.
+                return false;
             }
         }
 
-        // Counted pixel by pixel rather than averaged, so a small mark painted on a large piece is seen.
-        return off <= compared / 1000;
+        return true;
     }
 
     /// <summary>The same recolour gives the same bytes; this is for a version that rounds differently.</summary>

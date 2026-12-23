@@ -183,6 +183,41 @@ public class PlatformEditorSaveTests
                 Assert.Equal((0, 200, 0), SyntheticImage.PixelAt(SyntheticImage.DecodePng(app.InPack("Mine", A)), 15, 5));
             });
 
+    [Fact]
+    public void ASmallMarkOnALargePieceIsStillOwnArt() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                SyntheticImage.SavePng(app.InPack("Default", A), 400, 100, (_, _) => (128, 128, 128, 255));
+                SyntheticImage.SavePng(
+                    app.InPack("Mine", A), 400, 100, (x, y) => x < 5 && y < 5 ? ((byte)0, (byte)200, (byte)0, (byte)255) : ((byte)64, (byte)64, (byte)64, (byte)255));
+                var entry = new PlatformPieceEntry { Art = PlatformArt.Own, Darken = 50, Hash = Hashing.FileHasher.Hash(app.InPack("Mine", A)) };
+                Remember(app, entry, entry);
+            },
+            async app =>
+            {
+                await OpenAndSave(app);
+
+                Assert.Equal((0, 200, 0), SyntheticImage.PixelAt(SyntheticImage.DecodePng(app.InPack("Mine", A)), 2, 2));
+            });
+
+    [Fact]
+    public void AnOwnPieceOfAnotherSizeFadedToNothingReopensAtZero() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                SyntheticImage.SavePng(app.InPack("Mine", A), 30, 15, (_, _) => (0, 200, 0, 255));
+            },
+            async app =>
+            {
+                await OpenAndSave(app, editor => editor.Pieces[0].Opacity = 0);
+                await OpenAndSave(app);
+
+                Assert.Equal(0, PlatformEditRecord.Load(app.InPack("Mine")).Entry("Grove", A)!.Opacity);
+            });
+
     /// <summary>A picture laid on a pack's own piece takes that piece's shape and shows its art around the
     /// picture. The untouched piece has neither.</summary>
     [Theory]
@@ -254,6 +289,68 @@ public class PlatformEditorSaveTests
             Assert.InRange(Colour(app, A).G, 90, 110);
             Assert.InRange(Colour(app, B).G, 90, 110);
         });
+
+    /// <summary>Two maps of one batch share a file. It is written once, for the first of them, and the row of the
+    /// second starts from it too.</summary>
+    [Fact]
+    public void AFailedBatchAppliesTheValuesOfASharedFileOnce() =>
+        AppHarness.Run(Arrange, async app =>
+        {
+            var snapshot = app.Shell.Snapshot!;
+            var editor = new PlatformEditorViewModel(
+                app.Services,
+                app.Dialogs,
+                snapshot.Packs,
+                snapshot.MapStatuses,
+                new PlatformEditorRequest([Grove(), Grove()], snapshot.Packs.Single(p => p.Name == "Mine")));
+            editor.Pieces[0].Darken = 50;
+            editor.CurrentIndex = 1;
+            editor.Pieces[0].Darken = 50;
+            editor.CurrentIndex = 0;
+            using (File.Open(app.InPack("Mine", B), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                editor.Pieces[1].Darken = 50;
+                await editor.SaveOnlyCommand.ExecuteAsync(null);
+            }
+
+            Assert.Single(app.Dialogs.Errors);
+            editor.CurrentIndex = 1;
+            await editor.SaveOnlyCommand.ExecuteAsync(null);
+            editor.Cleanup();
+
+            Assert.InRange(Colour(app, A).G, 90, 110);
+        });
+
+    /// <summary>Start fresh while the remembered picture is still loading must not be undone by it.</summary>
+    [Fact]
+    public void StartFreshDuringTheLoadWins() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                var entry = new PlatformPieceEntry { Art = PlatformArt.Across, Picture = Picture(app, "red.png", 200, 0, 0) };
+                Remember(app, entry, entry);
+            },
+            async app =>
+            {
+                var editor = Open(app);
+                var pressed = false;
+                editor.PropertyChanged += (_, e) =>
+                {
+                    // Raised once the picture is read and before the pieces are cut from it.
+                    if (e.PropertyName == nameof(editor.CanUseFit) && !pressed)
+                    {
+                        pressed = true;
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(() => editor.StartFreshCommand.Execute(null));
+                    }
+                };
+                await editor.SaveOnlyCommand.ExecuteAsync(null);
+
+                Assert.True(pressed);
+                Assert.Equal("", editor.ImageError);
+                Assert.All(editor.Pieces, p => Assert.Equal((PieceArt.Original, ""), (p.Art, p.Note)));
+                editor.Cleanup();
+            });
 
     [Fact]
     public void StartFreshFromTheMapsPageGoesBackToThePacksArt() =>

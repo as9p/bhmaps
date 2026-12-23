@@ -84,6 +84,9 @@ public partial class PlatformEditorViewModel : ObservableObject
     /// pack's own piece.</summary>
     public const string OwnArtNoteText = "The pack's own art, as it was saved.";
 
+    /// <summary>The same for a picture, which a newer version may also lay a little differently.</summary>
+    public const string PictureDiffersNoteText = "The picture would come out different now. Showing the saved file.";
+
     /// <summary>Spec 5.2: the file the pack holds is not what the record's values were worked out from, so the
     /// preview is a fair warning rather than a promise.</summary>
     public const string ChangedOutsideNoteText = "The file changed since, so the preview may differ from the game.";
@@ -1006,7 +1009,8 @@ public partial class PlatformEditorViewModel : ObservableObject
     private static bool IsOtherArt(
         string relativePath, PlatformPieceEntry entry, string? packRoot, Func<BitmapSource> art)
     {
-        if (packRoot is null)
+        // A piece faded to nothing is the same file whatever it was made from.
+        if (packRoot is null || (entry.Art == PlatformArt.Own && entry.Opacity == 0))
         {
             return false;
         }
@@ -1120,7 +1124,7 @@ public partial class PlatformEditorViewModel : ObservableObject
                         && IsOtherArt(
                             row.RelativePath, entry, packRoot, () => fitted ?? PlatformRecolor.Decode(row.OriginalPath)))
                     {
-                        results.Add((row, null, "", OwnArtNoteText, null, true));
+                        results.Add((row, null, "", fitted is null ? OwnArtNoteText : PictureDiffersNoteText, null, true));
                         continue;
                     }
 
@@ -1163,29 +1167,28 @@ public partial class PlatformEditorViewModel : ObservableObject
         }
     }
 
-    /// <summary>The rows whose cut picture is not what the pack holds for them. One that cannot be read says so when
-    /// it is saved.</summary>
-    private List<PlatformPieceViewModel> OtherArtRows(
-        IReadOnlyList<(PlatformPieceViewModel Row, PlatformPieceEntry Entry)> rows)
+    /// <summary>The rows whose cut picture is not what the pack holds for them go back to the pack's file, except one
+    /// the user has already given something else while this ran.</summary>
+    private async Task KeepOtherArtAsync(IReadOnlyList<(PlatformPieceViewModel Row, PlatformPieceEntry Entry)> rows)
     {
-        var other = new List<PlatformPieceViewModel>();
-        foreach (var (row, entry) in rows)
+        var cuts = rows
+            .Where(r => r.Row.LoadedFromRecord && r.Row.Replacement is not null)
+            .Select(r => (r.Row, r.Entry, Cut: r.Row.Replacement!, Root: _sets.First(s => s.Rows.Contains(r.Row)).SourcePack?.FullPath))
+            .ToList();
+        var other = await Task.Run(() => cuts.Where(c => Differs(c.Row.RelativePath, c.Entry, c.Root, c.Cut)).ToList());
+        KeepSaved(other.Where(c => ReferenceEquals(c.Row.Replacement, c.Cut)).Select(c => c.Row), PictureDiffersNoteText);
+
+        static bool Differs(string relativePath, PlatformPieceEntry entry, string? packRoot, BitmapSource cut)
         {
-            var packRoot = _sets.First(s => s.Rows.Contains(row)).SourcePack?.FullPath;
             try
             {
-                if (row.Replacement is { } cut && IsOtherArt(row.RelativePath, entry, packRoot, () => cut))
-                {
-                    other.Add(row);
-                }
+                return IsOtherArt(relativePath, entry, packRoot, () => cut);
             }
             catch (Exception ex) when (ex is NotSupportedException or FileFormatException or IOException or UnauthorizedAccessException or ArgumentException)
             {
-                other.Add(row);
+                return true;
             }
         }
-
-        return other;
     }
 
     private void KeepSaved(IEnumerable<PlatformPieceViewModel> rows, string note)
@@ -1255,25 +1258,27 @@ public partial class PlatformEditorViewModel : ObservableObject
         var unreadable = "";
         foreach (var group in spanning.GroupBy(r => r.Entry.Picture!, StringComparer.OrdinalIgnoreCase))
         {
+            // Start fresh can be pressed while any of this waits, and what it put back stays.
             var isFirst = group.Key.Equals(entry.Picture, StringComparison.OrdinalIgnoreCase);
             var picture = !isFirst ? await LoadSourceAsync(group.Key)
                 : await LoadPictureAsync(group.Key) ? LoadedPicture
                 : null;
             if (picture is null)
             {
-                unreadable = group.Key;
-                KeepSaved(group.Select(r => r.Row), UnreadableNote(group.Key));
+                var kept = group.Select(r => r.Row).Where(r => r.LoadedFromRecord).ToList();
+                unreadable = kept.Count > 0 ? group.Key : unreadable;
+                KeepSaved(kept, UnreadableNote(group.Key));
                 continue;
             }
 
             foreach (var cut in group.GroupBy(r => CutOf(r.Entry)))
             {
-                await CutAsync(WorkFor([.. cut.Select(r => r.Row)]), picture, group.Key, cut.Key, across: true);
+                await CutAsync(WorkFor([.. cut.Select(r => r.Row).Where(r => r.LoadedFromRecord)]), picture, group.Key, cut.Key, across: true);
 
                 // One piece that cannot be read stops the cut for all of them, and none may be left on the
                 // untouched art for Save to write over what the pack holds.
-                KeepSaved(cut.Select(r => r.Row).Where(r => r.Art != PieceArt.Replacement), CutFailedNoteText);
-                KeepSaved(await Task.Run(() => OtherArtRows([.. cut])), OwnArtNoteText);
+                KeepSaved(cut.Select(r => r.Row).Where(r => r.LoadedFromRecord && r.Art != PieceArt.Replacement), CutFailedNoteText);
+                await KeepOtherArtAsync([.. cut]);
             }
         }
 
@@ -1655,6 +1660,11 @@ public partial class PlatformEditorViewModel : ObservableObject
         var name = Path.GetFileName(path);
         foreach (var (row, fitted, rowAcross, note) in cut)
         {
+            if (saved is not null && !row.LoadedFromRecord)
+            {
+                continue;
+            }
+
             row.SetReplacement(fitted, name, path, rowAcross, values);
             row.Thumbnail = ThumbnailOf(fitted);
             SetFitNote(row, note);
@@ -2276,8 +2286,8 @@ public partial class PlatformEditorViewModel : ObservableObject
         var fit = Fit;
         var written = new List<MapEntry>();
 
-        // Rows written over the file they start from. Their values are in that file from then on.
-        var baked = new List<PlatformPieceViewModel>();
+        // The files written so far. A row that starts from one of them has its values in it from then on.
+        var baked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using var cts = new CancellationTokenSource();
         _saveCts = cts;
         IsSaving = true;
@@ -2325,11 +2335,7 @@ public partial class PlatformEditorViewModel : ObservableObject
 
                         var target = Path.Combine(packRoot, row.RelativePath);
                         row.CopyOrWriteResult(target, masks.GetValueOrDefault(row.RelativePath));
-                        if (row.Art != PieceArt.Replacement
-                            && Path.GetFullPath(row.SourcePath).Equals(Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
-                        {
-                            baked.Add(row);
-                        }
+                        baked.Add(Path.GetFullPath(target));
                     }
 
                     record.SetMap(folder, DateTimeOffset.Now, EntriesFor(rows, packRoot, panX, panY, fit, zoom, ownArt));
@@ -2340,7 +2346,8 @@ public partial class PlatformEditorViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
         {
-            RestValues(baked);
+            RestValues(
+                [.. AllRows().Where(r => r.Art != PieceArt.Replacement && baked.Contains(Path.GetFullPath(r.SourcePath)))]);
             _dialogs.Error("Could not save the platforms", ex.Message);
             return;
         }
