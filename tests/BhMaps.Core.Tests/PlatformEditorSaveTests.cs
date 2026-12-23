@@ -163,6 +163,124 @@ public class PlatformEditorSaveTests
                 Assert.Equal((0, 200, 0), Colour(app, A));
             });
 
+    /// <summary>Art that is the untouched piece plus something drawn where that piece is empty is still the pack's
+    /// own, although every pixel the two share fits the values.</summary>
+    [Fact]
+    public void AnOlderRecordOverArtWithAdditionsKeepsTheAdditions() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                SyntheticImage.SavePng(app.InPack("Default", A), 20, 10, (x, _) => (128, 128, 128, (byte)(x < 10 ? 255 : 0)));
+                SyntheticImage.SavePng(app.InPack("Mine", A), 20, 10, (x, _) => x < 10 ? ((byte)64, (byte)64, (byte)64, (byte)255) : ((byte)0, (byte)200, (byte)0, (byte)255));
+                var entry = new PlatformPieceEntry { Art = PlatformArt.Own, Darken = 50, Hash = Hashing.FileHasher.Hash(app.InPack("Mine", A)) };
+                Remember(app, entry, entry);
+            },
+            async app =>
+            {
+                await OpenAndSave(app);
+
+                Assert.Equal((0, 200, 0), SyntheticImage.PixelAt(SyntheticImage.DecodePng(app.InPack("Mine", A)), 15, 5));
+            });
+
+    /// <summary>A picture laid on a pack's own piece takes that piece's shape and shows its art around the
+    /// picture. The untouched piece has neither.</summary>
+    [Theory]
+    [InlineData(PlatformArt.EachPiece)]
+    [InlineData(PlatformArt.Across)]
+    public void APictureOnAPacksOwnPieceKeepsThePieceAroundIt(PlatformArt art) =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                SyntheticImage.SavePng(
+                    app.InPack("Mine", A), 20, 10, (x, _) => x is > 5 and < 15 ? ((byte)200, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)200, (byte)0, (byte)255));
+                var picture = Path.Combine(app.Root, "square.png");
+                SyntheticImage.SavePng(picture, 10, 10, (_, _) => (200, 0, 0, 255));
+                var entry = new PlatformPieceEntry
+                {
+                    Art = art,
+                    Picture = picture,
+                    Fit = PictureFit.Fit,
+                    Hash = Hashing.FileHasher.Hash(app.InPack("Mine", A)),
+                };
+                Remember(app, entry, entry);
+            },
+            async app =>
+            {
+                await OpenAndSave(app);
+
+                Assert.Equal((0, 200, 0), SyntheticImage.PixelAt(SyntheticImage.DecodePng(app.InPack("Mine", A)), 1, 5));
+            });
+
+    [Fact]
+    public void APictureOnAnUntouchedPieceReopensAsThePicture() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                File.Copy(app.InGame(A), app.InPack("Mine", A), overwrite: true);
+                var entry = new PlatformPieceEntry { Art = PlatformArt.EachPiece, Picture = Picture(app, "red.png", 200, 0, 0), Darken = 30 };
+                Remember(app, entry, entry);
+            },
+            async app =>
+            {
+                await OpenAndSave(app);
+                await OpenAndSave(app);
+
+                var saved = PlatformEditRecord.Load(app.InPack("Mine")).Entry("Grove", A)!;
+                Assert.Equal((PlatformArt.EachPiece, (int?)30), (saved.Art, saved.Darken));
+            });
+
+    /// <summary>A save that stops halfway has already put the values into the first files, so trying again must
+    /// not lay them on a second time.</summary>
+    [Fact]
+    public void SavingAgainAfterAFailedSaveAppliesTheValuesOnce() =>
+        AppHarness.Run(Arrange, async app =>
+        {
+            var editor = Open(app);
+            editor.Pieces[0].Darken = 50;
+            using (File.Open(app.InPack("Mine", B), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                editor.Pieces[1].Darken = 50;
+                await editor.SaveOnlyCommand.ExecuteAsync(null);
+            }
+
+            Assert.Single(app.Dialogs.Errors);
+            Assert.Null(editor.Saved);
+            await editor.SaveOnlyCommand.ExecuteAsync(null);
+            editor.Cleanup();
+
+            Assert.InRange(Colour(app, A).G, 90, 110);
+            Assert.InRange(Colour(app, B).G, 90, 110);
+        });
+
+    [Fact]
+    public void StartFreshFromTheMapsPageGoesBackToThePacksArt() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                var entry = new PlatformPieceEntry { Art = PlatformArt.Own, Hash = Hashing.FileHasher.Hash(app.InPack("Mine", A)) };
+                Remember(app, entry, entry);
+            },
+            async app =>
+            {
+                var snapshot = app.Shell.Snapshot!;
+                var editor = new PlatformEditorViewModel(
+                    app.Services,
+                    app.Dialogs,
+                    snapshot.Packs,
+                    snapshot.MapStatuses,
+                    new PlatformEditorRequest([Grove()], null, SourcePack: snapshot.Packs.Single(p => p.Name == "Mine")));
+
+                editor.StartFreshCommand.Execute(null);
+                await editor.SaveOnlyCommand.ExecuteAsync(null);
+                editor.Cleanup();
+
+                Assert.Equal((0, 200, 0), Colour(app, A));
+            });
+
     /// <summary>The Maps page opens the editor without a pack, and Save goes back into the pack whose values it
     /// found, while the game may be wearing something else for one piece.</summary>
     [Fact]

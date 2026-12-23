@@ -80,7 +80,8 @@ public partial class PlatformEditorViewModel : ObservableObject
     /// <summary>A remembered picture could not be cut for one piece, which stops the cut for all of them.</summary>
     public const string CutFailedNoteText = "The picture could not be laid over this map. Showing the saved file.";
 
-    /// <summary>An older record put a pack's own piece down as untouched art with values.</summary>
+    /// <summary>The record's values or picture do not give the file the pack holds, because it was made from the
+    /// pack's own piece.</summary>
     public const string OwnArtNoteText = "The pack's own art, as it was saved.";
 
     /// <summary>Spec 5.2: the file the pack holds is not what the record's values were worked out from, so the
@@ -997,21 +998,37 @@ public partial class PlatformEditorViewModel : ObservableObject
     private static string UnreadableNote(string picture) =>
         $"{Path.GetFileName(picture)}, unreadable. Showing the saved file.";
 
-    /// <summary>3.11.3 and before wrote a pack's own piece down as untouched art with values, so laying those
-    /// values over the Default pack's piece shows other art than the pack holds, and Save would put it over the
-    /// pack's. True when the file the entry was written for cannot have come from the untouched art.</summary>
-    private static bool IsOtherArt(PlatformPieceViewModel row, PlatformPieceEntry entry, string? packRoot)
+    /// <summary>A record says what was done to a piece but not to which art, so when the piece was a pack's own the
+    /// values laid over the Default pack's give other art than the pack holds, and Save would put that over the
+    /// pack's. True when the file the entry was written for cannot have come from <paramref name="art"/>, which is
+    /// the untouched piece or the picture cut to it. The values are the entry's, because the row's can move while
+    /// this runs.</summary>
+    private static bool IsOtherArt(
+        string relativePath, PlatformPieceEntry entry, string? packRoot, Func<BitmapSource> art)
     {
-        if (entry.Art != PlatformArt.Own || packRoot is null || row.Opacity == 0 || row.IsDefault)
+        if (packRoot is null)
         {
             return false;
         }
 
-        var packFile = Path.Combine(packRoot, row.RelativePath);
-        return File.Exists(packFile)
-            && FileHasher.Hash(packFile).Equals(entry.Hash, StringComparison.OrdinalIgnoreCase)
-            && !PlatformRecolor.CouldBeFrom(
-                PlatformRecolor.Decode(row.OriginalPath), PlatformRecolor.Decode(packFile), row.Hue, row.Tone);
+        var packFile = Path.Combine(packRoot, relativePath);
+        if (!File.Exists(packFile)
+            || !FileHasher.Hash(packFile).Equals(entry.Hash, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var tone = new PieceTone(
+            (entry.Saturation ?? 0) / 100.0,
+            (entry.Contrast ?? 0) / 100.0,
+            (entry.Darken ?? 0) / 100.0,
+            (entry.Blur ?? 0) / 100.0);
+        return !PlatformRecolor.CouldBeFrom(
+            art(),
+            PlatformRecolor.Decode(packFile),
+            (entry.Opacity ?? PlatformPieceViewModel.DefaultOpacity) / 100.0,
+            entry.Hue ?? PlatformPieceViewModel.DefaultHue,
+            tone);
     }
 
     /// <summary>Spec 9: one map's side of the editor, built the way Part A built the only map there was. The pack
@@ -1098,7 +1115,10 @@ public partial class PlatformEditorViewModel : ObservableObject
                                 zoom: cut.Zoom));
                     }
 
-                    if (IsOtherArt(row, entry, packRoot))
+                    // An Across row is checked once it is cut.
+                    if ((entry.Art == PlatformArt.Own || fitted is not null)
+                        && IsOtherArt(
+                            row.RelativePath, entry, packRoot, () => fitted ?? PlatformRecolor.Decode(row.OriginalPath)))
                     {
                         results.Add((row, null, "", OwnArtNoteText, null, true));
                         continue;
@@ -1117,6 +1137,12 @@ public partial class PlatformEditorViewModel : ObservableObject
 
         foreach (var (row, fitted, picture, note, cut, failed) in loaded)
         {
+            if (!row.LoadedFromRecord)
+            {
+                // Start fresh was pressed while the pictures loaded.
+                continue;
+            }
+
             if (failed)
             {
                 ShowSavedFile(set, row, note.Length > 0 ? note : UnreadableNote(picture));
@@ -1135,6 +1161,31 @@ public partial class PlatformEditorViewModel : ObservableObject
                 row.Note = note;
             }
         }
+    }
+
+    /// <summary>The rows whose cut picture is not what the pack holds for them. One that cannot be read says so when
+    /// it is saved.</summary>
+    private List<PlatformPieceViewModel> OtherArtRows(
+        IReadOnlyList<(PlatformPieceViewModel Row, PlatformPieceEntry Entry)> rows)
+    {
+        var other = new List<PlatformPieceViewModel>();
+        foreach (var (row, entry) in rows)
+        {
+            var packRoot = _sets.First(s => s.Rows.Contains(row)).SourcePack?.FullPath;
+            try
+            {
+                if (row.Replacement is { } cut && IsOtherArt(row.RelativePath, entry, packRoot, () => cut))
+                {
+                    other.Add(row);
+                }
+            }
+            catch (Exception ex) when (ex is NotSupportedException or FileFormatException or IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                other.Add(row);
+            }
+        }
+
+        return other;
     }
 
     private void KeepSaved(IEnumerable<PlatformPieceViewModel> rows, string note)
@@ -1162,7 +1213,8 @@ public partial class PlatformEditorViewModel : ObservableObject
     {
         var spanning = _sets
             .SelectMany(s => s.RecordRows)
-            .Where(r => r.Entry.Art == PlatformArt.Across
+            .Where(r => r.Row.LoadedFromRecord
+                && r.Entry.Art == PlatformArt.Across
                 && r.Entry.Picture is { Length: > 0 } picture
                 && File.Exists(picture))
             .ToList();
@@ -1221,6 +1273,7 @@ public partial class PlatformEditorViewModel : ObservableObject
                 // One piece that cannot be read stops the cut for all of them, and none may be left on the
                 // untouched art for Save to write over what the pack holds.
                 KeepSaved(cut.Select(r => r.Row).Where(r => r.Art != PieceArt.Replacement), CutFailedNoteText);
+                KeepSaved(await Task.Run(() => OtherArtRows([.. cut])), OwnArtNoteText);
             }
         }
 
@@ -1272,7 +1325,8 @@ public partial class PlatformEditorViewModel : ObservableObject
         _syncing = true;
         foreach (var row in Pieces)
         {
-            if (row.LoadedFromRecord && ResolveAsset(row.RelativePath) is { } source)
+            // The pack the values came from, because Save still goes back into it.
+            if (row.LoadedFromRecord && ResolveAsset(row.RelativePath, Current.SourcePack) is { } source)
             {
                 row.ResetOriginal(source);
             }
@@ -2221,6 +2275,9 @@ public partial class PlatformEditorViewModel : ObservableObject
         var (panX, panY, zoom) = (PanX, PanY, Zoom);
         var fit = Fit;
         var written = new List<MapEntry>();
+
+        // Rows written over the file they start from. Their values are in that file from then on.
+        var baked = new List<PlatformPieceViewModel>();
         using var cts = new CancellationTokenSource();
         _saveCts = cts;
         IsSaving = true;
@@ -2266,7 +2323,13 @@ public partial class PlatformEditorViewModel : ObservableObject
                             continue;
                         }
 
-                        row.CopyOrWriteResult(Path.Combine(packRoot, row.RelativePath), masks.GetValueOrDefault(row.RelativePath));
+                        var target = Path.Combine(packRoot, row.RelativePath);
+                        row.CopyOrWriteResult(target, masks.GetValueOrDefault(row.RelativePath));
+                        if (row.Art != PieceArt.Replacement
+                            && Path.GetFullPath(row.SourcePath).Equals(Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+                        {
+                            baked.Add(row);
+                        }
                     }
 
                     record.SetMap(folder, DateTimeOffset.Now, EntriesFor(rows, packRoot, panX, panY, fit, zoom, ownArt));
@@ -2277,6 +2340,7 @@ public partial class PlatformEditorViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
         {
+            RestValues(baked);
             _dialogs.Error("Could not save the platforms", ex.Message);
             return;
         }
@@ -2296,6 +2360,27 @@ public partial class PlatformEditorViewModel : ObservableObject
         Saved = new PlatformSave(
             EffectivePackName, Path.Combine(packRoot, written[0].FolderName), apply, written);
         CloseRequested?.Invoke(true);
+    }
+
+    /// <summary>The editor stays open after a save that failed halfway, and the values of the rows it did write must
+    /// not go on a second time when it is tried again.</summary>
+    private void RestValues(IReadOnlyList<PlatformPieceViewModel> rows)
+    {
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        _syncing = true;
+        foreach (var row in rows)
+        {
+            row.ResetValues();
+        }
+
+        SyncValues(TickedRows().FirstOrDefault());
+        _syncing = false;
+        RaiseValueTexts();
+        SchedulePreview();
     }
 
     /// <summary>Whether the row starts from art that is not the untouched art its values would be read back over:

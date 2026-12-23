@@ -179,10 +179,11 @@ public static class PlatformRecolor
         return target;
     }
 
-    /// <summary>Whether <paramref name="saved"/> can be <paramref name="untouched"/> with this hue and tone laid over
-    /// it, going by the colours: the alpha is left out, because the seam mask changes it pixel by pixel. False means
-    /// the saved file was made from other art.</summary>
-    public static bool CouldBeFrom(BitmapSource untouched, BitmapSource saved, double hueDegrees, PieceTone tone)
+    /// <summary>Whether <paramref name="saved"/> can be <paramref name="untouched"/> with these values laid over it.
+    /// A faded piece may be thinner by any amount, because the seam mask changes it pixel by pixel, but nothing
+    /// makes a pixel more solid than it was. False means the saved file was made from other art.</summary>
+    public static bool CouldBeFrom(
+        BitmapSource untouched, BitmapSource saved, double opacity, double hueDegrees, PieceTone tone)
     {
         if (untouched.PixelWidth != saved.PixelWidth || untouched.PixelHeight != saved.PixelHeight)
         {
@@ -191,23 +192,42 @@ public static class PlatformRecolor
 
         var from = PixelsOf(tone.IsNeutral ? untouched : Toned(untouched, tone));
         var to = PixelsOf(saved);
-        long difference = 0;
-        long compared = 0;
+        var compared = 0;
+        var off = 0;
         for (var i = 0; i < from.Length; i += 4)
         {
-            if (from[i + 3] == 0 || to[i + 3] == 0)
+            if (from[i + 3] == 0 && to[i + 3] == 0)
+            {
+                continue;
+            }
+
+            compared++;
+            if (to[i + 3] > from[i + 3] + Margin || (opacity >= 1 && to[i + 3] < from[i + 3] - Margin))
+            {
+                off++;
+                continue;
+            }
+
+            if (to[i + 3] == 0)
             {
                 continue;
             }
 
             var expected = Pixel(new Bgra(from[i], from[i + 1], from[i + 2], from[i + 3]), 1, hueDegrees);
-            difference += Math.Abs(expected.B - to[i]) + Math.Abs(expected.G - to[i + 1]) + Math.Abs(expected.R - to[i + 2]);
-            compared += 3;
+            if (Math.Abs(expected.B - to[i]) > Margin
+                || Math.Abs(expected.G - to[i + 1]) > Margin
+                || Math.Abs(expected.R - to[i + 2]) > Margin)
+            {
+                off++;
+            }
         }
 
-        // The same recolour gives the same bytes; the margin is for a version that rounds differently.
-        return compared == 0 || difference <= compared * 4;
+        // Counted pixel by pixel rather than averaged, so a small mark painted on a large piece is seen.
+        return off <= compared / 1000;
     }
+
+    /// <summary>The same recolour gives the same bytes; this is for a version that rounds differently.</summary>
+    private const int Margin = 16;
 
     private static byte[] PixelsOf(BitmapSource source)
     {
