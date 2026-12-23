@@ -1100,7 +1100,11 @@ public partial class MainViewModel : ObservableObject
         }
 
         Services.UpdateSettings(Services.Settings.WithPackRenamed(oldName, name));
-        AppliedRecord.PackRenamed(AppliedRecord.PathFor(Services.AppDataDir), oldName, name);
+        AppliedRecord.PackRenamed(
+            AppliedRecord.PathFor(Services.AppDataDir),
+            oldName,
+            name,
+            Path.GetRelativePath(Services.LibraryPath, pack.FolderPath));
         await RescanAsync();
         Status.Done($"Renamed {oldName} to {name}", undoable: false);
     }
@@ -1166,14 +1170,14 @@ public partial class MainViewModel : ObservableObject
         // Replace removes what the target holds for a map before the source's files land, and that is not always
         // the same set, so the target's own files are captured as well. A loose picture has the same pack-relative
         // path in both packs, and capturing a path the target does not have costs nothing.
-        var files = plan.Maps
-            .SelectMany(m => PackCopier.MapFiles(plan.Source, m, catalog)
-                .Concat(PackCopier.MapFiles(plan.Target, m, catalog)))
-            .Concat(plan.LooseFiles)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        IReadOnlyList<string> touched =
+        [
+            .. plan.Maps
+                .SelectMany(m => PackCopier.TouchedByCopy(plan.Source, plan.Target, m, catalog))
+                .Concat(PackCopier.Touched(target, plan.LooseFiles))
+                .Distinct(StringComparer.OrdinalIgnoreCase),
+        ];
         PackImportResult? result = null;
-        var touched = PackCopier.Touched(target, files);
         var ok = await RunLibraryWriteAsync(
             $"Importing into {target.Name}",
             touched,

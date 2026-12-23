@@ -343,9 +343,9 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
         }
     }
 
-    /// <summary>The write itself, shared by the menu lines and by Ctrl+V (spec 2.6 4.3). The first attempt never
-    /// replaces; a Skipped result asks once and repeats with replace on, and that second attempt is captured for
-    /// undo because it overwrites what the target held.</summary>
+    /// <summary>The write itself, shared by the menu lines and by Ctrl+V (spec 2.6 4.3). What the target already
+    /// has is asked about once, before anything is written, so a No leaves the last change and its Undo alone.
+    /// A replace is captured for undo because it overwrites what the target held.</summary>
     public async Task PasteIntoAsync(Pack source, PackTileViewModel tile, bool cut, Pack target)
     {
         if (_snapshot is not { } snapshot
@@ -359,27 +359,26 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
         var relative = tile.PicturePath is { } picture && tile.Map is null
             ? Path.Combine(PackCopier.BackgroundsFolder, Path.GetFileName(picture))
             : null;
-        var files = tile.Map is { } map ? PackCopier.MapFiles(source, map, catalog) : [relative!];
 
         // Replacing a map removes the files the target holds for it, which need not be the ones the source is
         // handing over, so those are captured too. A picture tile is one path, the same in either pack.
-        IReadOnlyList<string> replaced = tile.Map is { } existing
-            ? PackCopier.MapFiles(target, existing, catalog)
-            : files;
-        IReadOnlyList<string> undoPaths =
-        [
-            .. PackCopier.Touched(source, files)
-                .Concat(PackCopier.Touched(target, [.. files, .. replaced]))
-                .Distinct(StringComparer.OrdinalIgnoreCase),
-        ];
-
-        var result = await RunPasteAsync(source, target, tile, catalog, cut, replace: false, name, undoPaths);
-        if (result is { Skipped: true }
-            && Shell.Dialogs.Confirm("Replace", $"{target.Name} already has {name}. Replace it?", "Replace"))
+        IReadOnlyList<string> undoPaths = tile.Map is { } map
+            ? [.. PackCopier.TouchedByRemove(source, map, catalog), .. PackCopier.TouchedByCopy(source, target, map, catalog)]
+            : [.. PackCopier.Touched(source, [relative!]), .. PackCopier.Touched(target, [relative!])];
+        var replace = tile.Map is { } wanted
+            ? PackCopier.AlreadyHas(source, target, wanted, catalog)
+            : File.Exists(Path.Combine(target.FullPath, relative!));
+        if (replace
+            && !Shell.Dialogs.Confirm("Replace", $"{target.Name} already has {name}. Replace it?", "Replace"))
         {
-            result = await RunPasteAsync(source, target, tile, catalog, cut, replace: true, name, undoPaths);
+            return;
         }
 
+        // A map-select picture the target has for a map it has no such art for is replaced without a question,
+        // so it is held for Undo like everything else that overwrites.
+        var overwrites = replace || (tile.Map is { } copied
+            && PackCopier.OverwritesPicture(source, target, copied, catalog));
+        var result = await RunPasteAsync(source, target, tile, catalog, cut, replace, name, cut || overwrites ? undoPaths : null);
         if (result is not null)
         {
             Shell.Dialogs.ShowFailures("Some files could not be copied", result.Failures);
@@ -396,7 +395,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
         bool cut,
         bool replace,
         string name,
-        IReadOnlyList<string> undoPaths)
+        IReadOnlyList<string>? undoPaths)
     {
         PackCopyResult? result = null;
         var verb = cut ? "Moving" : "Copying";
@@ -419,7 +418,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
             },
             ct);
 
-        if (cut || replace)
+        if (undoPaths is not null)
         {
             await Shell.RunLibraryWriteAsync($"{verb} {name}", undoPaths, Work, done);
             return result;
@@ -563,7 +562,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
         return Shell.DeleteFromLibraryAsync(
             map.DisplayName,
             pack.Name,
-            PackCopier.Touched(pack, PackCopier.MapFiles(pack, map, catalog)),
+            PackCopier.TouchedByRemove(pack, map, catalog),
             () => PackCopier.RemoveMap(pack, map, catalog),
             platforms || slots.Count > 0 ? [new PartReset(map, platforms, slots)] : []);
     }

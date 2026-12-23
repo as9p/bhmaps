@@ -391,8 +391,9 @@ can do. Nothing about the files it writes changed.
 - **Copy to pack...** and **Move to pack...** move a map or a picture between packs. Both ask which
   pack with a small list that ends in **New pack...**, and both carry the map's folder, its pictures in
   the pack's Backgrounds folder and what the editors remembered for it. If the pack you picked already
-  has that map, a confirm asks **"<pack> already has <name>. Replace it?"** A copy is not undoable and
-  its done line offers **Open <pack>** instead; a move always is.
+  has that map, a confirm asks **"<pack> already has <name>. Replace it?"** Replacing takes the place of
+  what the other pack brings: a pack with only a background for the map leaves your platforms alone. A
+  move or a replace can be undone; a plain copy cannot.
 - **Ctrl+C**, **Ctrl+X** and **Ctrl+V** do the same on a pack page. Ctrl+C or Ctrl+X takes the tile
   under the pointer, or the one the keyboard is on, and Ctrl+V pastes it into whichever pack you are
   looking at. Pasting into the pack it came from does nothing; Ctrl+V with nothing held says

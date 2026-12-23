@@ -205,12 +205,14 @@ public sealed class AppliedRecord
 
     /// <summary>3.6 P1: points every entry that names pack <paramref name="oldName"/> (compared ignoring case) at
     /// <paramref name="newName"/>, for a pack folder that has been renamed. A source stored under the old folder,
-    /// packs\&lt;old&gt;\..., moves with it, since that is where the file now lives.</summary>
-    public static void PackRenamed(string recordPath, string oldName, string newName)
+    /// packs\&lt;old&gt;\..., moves with it, since that is where the file now lives. A pack found outside packs\ was
+    /// somewhere else, so its library-relative folder is given, and the new name replaces the last part of it.</summary>
+    public static void PackRenamed(string recordPath, string oldName, string newName, string? oldFolder = null)
     {
         var record = Load(recordPath);
-        var oldPrefix = Path.Combine("packs", oldName) + Path.DirectorySeparatorChar;
-        var newPrefix = Path.Combine("packs", newName) + Path.DirectorySeparatorChar;
+        oldFolder ??= Path.Combine("packs", oldName);
+        var oldPrefix = oldFolder + Path.DirectorySeparatorChar;
+        var newPrefix = Path.Combine(Path.GetDirectoryName(oldFolder) ?? "", newName) + Path.DirectorySeparatorChar;
         var changed = false;
         foreach (var (gameRelativePath, entry) in record._entries.ToList())
         {

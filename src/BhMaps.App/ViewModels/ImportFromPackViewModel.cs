@@ -169,15 +169,22 @@ public sealed partial class ImportFromPackViewModel : ObservableObject
         }
 
         var catalog = snapshot.Catalog;
-        foreach (var map in catalog.Maps.Where(m => source.Pack.FindFolder(m.FolderName) is { Files.Count: > 0 }))
+        foreach (var map in catalog.Maps)
         {
+            // A map the source has only a background for is a map too, and it is no loose picture either, so
+            // leaving it out here would leave it out of the window.
             var files = PackCopier.MapFiles(source.Pack, map, catalog);
-            var here = _target.FindFolder(map.FolderName) is { Files.Count: > 0 };
+            if (files.Count == 0)
+            {
+                continue;
+            }
+
+            var here = PackCopier.AlreadyHas(source.Pack, _target, map, catalog);
             Add(Rows, new PackImportRowViewModel(
                 map,
                 null,
                 map.DisplayName,
-                here ? "already here" : $"{files.Count} files",
+                here ? "already here" : MainViewModel.Count(files.Count, "file"),
                 here,
                 Picture(source.Pack, files))
             {

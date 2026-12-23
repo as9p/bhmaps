@@ -80,8 +80,10 @@ public static class PackPictures
         Match(pack, PackApplier.MapsTouched(pack, maps), allMaps);
 
     /// <summary>Import from pack: the source pack's pictures of this map copied into the target pack's own
-    /// images\thumbnails (the one it has, else beside its mapArt, else at its root). Returns the failures.</summary>
-    public static IReadOnlyList<FileFailure> CopyIntoPack(Pack source, Pack target, MapEntry map, IReadOnlyList<MapEntry> allMaps)
+    /// images\thumbnails (the one it has, else beside its mapArt, else at its root). Returns the failures, and adds
+    /// the full path of every picture it wrote to <paramref name="written"/>.</summary>
+    public static IReadOnlyList<FileFailure> CopyIntoPack(
+        Pack source, Pack target, MapEntry map, IReadOnlyList<MapEntry> allMaps, List<string>? written = null)
     {
         var failures = new List<FileFailure>();
         var pictures = Match(source, [map], allMaps);
@@ -90,7 +92,7 @@ public static class PackPictures
             return failures;
         }
 
-        var dir = Dir(target) ?? Path.Combine(target.FolderPath, PackScanner.ImagesFolderName, "thumbnails");
+        var dir = TargetDir(target);
         foreach (var picture in pictures)
         {
             var to = Path.Combine(dir, picture.FileName);
@@ -98,6 +100,7 @@ public static class PackPictures
             {
                 Directory.CreateDirectory(dir);
                 FileOps.Copy(picture.SourcePath, to);
+                written?.Add(to);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -107,6 +110,37 @@ public static class PackPictures
 
         return failures;
     }
+
+    /// <summary>The full paths CopyIntoPack would write, for the undo session opened before it runs.</summary>
+    public static IEnumerable<string> CopyTargets(
+        Pack source, Pack target, MapEntry map, IReadOnlyList<MapEntry> allMaps) =>
+        Match(source, [map], allMaps).Select(p => Path.Combine(TargetDir(target), p.FileName));
+
+    /// <summary>The pack's pictures that sit beside its mapArt rather than in its content root, so a copy of the
+    /// content root alone would leave them behind. Relative is the path they take in such a copy.</summary>
+    public static IReadOnlyList<(string Full, string Relative)> BesideContent(Pack pack)
+    {
+        if (Dir(pack) is not { } dir
+            || dir.StartsWith(pack.FullPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        return Files(dir);
+    }
+
+    /// <summary>Every jpg in the pack's pictures folder, wherever that is, with the path it takes in a pack laid
+    /// out without a mapArt wrapper.</summary>
+    public static IReadOnlyList<(string Full, string Relative)> All(Pack pack) => Dir(pack) is { } dir ? Files(dir) : [];
+
+    private static IReadOnlyList<(string Full, string Relative)> Files(string dir) =>
+    [
+        .. Directory.EnumerateFiles(dir, "*.jpg")
+            .Select(full => (full, Path.Combine(PackScanner.ImagesFolderName, "thumbnails", Path.GetFileName(full)))),
+    ];
+
+    private static string TargetDir(Pack target) =>
+        Dir(target) ?? Path.Combine(target.FolderPath, PackScanner.ImagesFolderName, "thumbnails");
 
     /// <summary>Copies the pack's jpg over the game's picture as-is, after keeping the game's own copy the way a
     /// rendered write does, and notes it in the thumbnails record so later saves leave it alone.</summary>

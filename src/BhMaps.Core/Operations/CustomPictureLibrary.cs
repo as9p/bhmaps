@@ -2,6 +2,8 @@ using BhMaps.Core.Hashing;
 using BhMaps.Core.LevelData;
 using BhMaps.Core.Maps;
 using BhMaps.Core.Model;
+using BhMaps.Core.Packs;
+using BhMaps.Core.Scanning;
 
 namespace BhMaps.Core.Operations;
 
@@ -154,8 +156,89 @@ public static class CustomPictureLibrary
             }
         }
 
+        if (renamed.Count > 0)
+        {
+            foreach (var packsRoot in renamed.Select(r => PacksRootOf(r.From)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                FollowRename(packsRoot, renamed);
+            }
+        }
+
         return new PictureRenameResult(renamed, failures);
     }
+
+    /// <summary>The packs folder a renamed picture is in: up from packs\&lt;pack&gt;\Backgrounds\&lt;file&gt;, past a
+    /// wrapping mapArt when the pack has one. Null when the path is not laid out like that.</summary>
+    private static string? PacksRootOf(string path)
+    {
+        var content = Path.GetDirectoryName(Path.GetDirectoryName(path));
+        if (content is not null
+            && Path.GetFileName(content).Equals(PackScanner.MapArtFolderName, StringComparison.OrdinalIgnoreCase))
+        {
+            content = Path.GetDirectoryName(content);
+        }
+
+        return Path.GetDirectoryName(content);
+    }
+
+    /// <summary>What the editors remember about the picture follows it: its own entry in its pack takes the new
+    /// name, and every slot or piece made from it, in any pack, points at the new path. Without this a picture
+    /// would open with its values gone, and a map made from it would say its picture is missing.</summary>
+    private static void FollowRename(string packsRoot, IReadOnlyList<PictureRename> renamed)
+    {
+        try
+        {
+            foreach (var folder in new DirectoryInfo(packsRoot).EnumerateDirectories())
+            {
+                var root = PackScanner.ContentRoot(folder.FullName);
+                var backgrounds = BackgroundEditRecord.Load(root);
+                var changed = false;
+                foreach (var (from, to) in renamed)
+                {
+                    var key = Path.GetRelativePath(root, from);
+                    if (backgrounds.Entry(key) is { } own)
+                    {
+                        backgrounds.Remove(key);
+                        backgrounds.Set(Path.GetRelativePath(root, to), own);
+                        changed = true;
+                    }
+
+                    foreach (var entry in backgrounds.Slots.Values.Where(e => Same(e.Picture, from)))
+                    {
+                        entry.Picture = to;
+                        changed = true;
+                    }
+                }
+
+                if (changed)
+                {
+                    backgrounds.Save(root);
+                }
+
+                var platforms = PlatformEditRecord.Load(root);
+                changed = false;
+                foreach (var piece in platforms.Maps.Values.SelectMany(m => m.Pieces.Values))
+                {
+                    if (renamed.FirstOrDefault(r => Same(piece.Picture, r.From)) is { } hit)
+                    {
+                        piece.Picture = hit.To;
+                        changed = true;
+                    }
+                }
+
+                if (changed)
+                {
+                    platforms.Save(root);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The picture has its new name; a record that could not follow it is not a failed rename.
+        }
+    }
+
+    private static bool Same(string? path, string other) => other.Equals(path, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The file names a folder holds, or none when it has gone since the scan, which a rename into it
     /// then fails on its own rather than here.</summary>
