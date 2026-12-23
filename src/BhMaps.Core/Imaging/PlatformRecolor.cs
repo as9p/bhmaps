@@ -179,6 +179,64 @@ public static class PlatformRecolor
         return target;
     }
 
+    /// <summary>Whether <paramref name="saved"/> can be <paramref name="untouched"/> with these values laid over it.
+    /// A faded piece may be thinner by any amount, because the seam mask changes it pixel by pixel, but nothing
+    /// makes a pixel more solid than it was. False means the saved file was made from other art.</summary>
+    public static bool CouldBeFrom(
+        BitmapSource untouched, BitmapSource saved, double opacity, double hueDegrees, PieceTone tone)
+    {
+        if (untouched.PixelWidth != saved.PixelWidth || untouched.PixelHeight != saved.PixelHeight)
+        {
+            return false;
+        }
+
+        var from = PixelsOf(tone.IsNeutral ? untouched : Toned(untouched, tone));
+        var to = PixelsOf(saved);
+        for (var i = 0; i < from.Length; i += 4)
+        {
+            if (from[i + 3] == 0 && to[i + 3] == 0)
+            {
+                continue;
+            }
+
+            if (to[i + 3] > from[i + 3] + Margin || (opacity >= 1 && to[i + 3] < from[i + 3] - Margin))
+            {
+                return false;
+            }
+
+            if (to[i + 3] == 0)
+            {
+                continue;
+            }
+
+            var expected = Pixel(new Bgra(from[i], from[i + 1], from[i + 2], from[i + 3]), 1, hueDegrees);
+            if (Math.Abs(expected.B - to[i]) > Margin
+                || Math.Abs(expected.G - to[i + 1]) > Margin
+                || Math.Abs(expected.R - to[i + 2]) > Margin)
+            {
+                // One pixel is enough: a small mark painted on a large piece is somebody's work too.
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>The same recolour gives the same bytes; this is for a version that rounds differently.</summary>
+    private const int Margin = 16;
+
+    private static byte[] PixelsOf(BitmapSource source)
+    {
+        if (source.Format != PixelFormats.Bgra32)
+        {
+            source = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        }
+
+        var pixels = new byte[source.PixelWidth * source.PixelHeight * 4];
+        source.CopyPixels(pixels, source.PixelWidth * 4, 0);
+        return pixels;
+    }
+
     /// <summary>Scales the pixel's alpha by <paramref name="opacity"/> (clamped to 0..1) and rotates its hue by
     /// <paramref name="hueDegrees"/>, which wraps modulo 360 in either direction.</summary>
     public static Bgra Pixel(Bgra p, double opacity, double hueDegrees)
