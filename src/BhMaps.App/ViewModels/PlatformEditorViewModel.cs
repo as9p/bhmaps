@@ -77,6 +77,12 @@ public partial class PlatformEditorViewModel : ObservableObject
     /// nearest thing to it when the Default pack has nothing.</summary>
     public const string NoOriginalNoteText = "The untouched art was not found, so the preview starts from the saved file.";
 
+    /// <summary>A remembered picture could not be cut for one piece, which stops the cut for all of them.</summary>
+    public const string CutFailedNoteText = "The picture could not be laid over this map. Showing the saved file.";
+
+    /// <summary>An older record put a pack's own piece down as untouched art with values.</summary>
+    public const string OwnArtNoteText = "The pack's own art, as it was saved.";
+
     /// <summary>Spec 5.2: the file the pack holds is not what the record's values were worked out from, so the
     /// preview is a fair warning rather than a promise.</summary>
     public const string ChangedOutsideNoteText = "The file changed since, so the preview may differ from the game.";
@@ -878,7 +884,10 @@ public partial class PlatformEditorViewModel : ObservableObject
             // A working copy is a file another program owns, so its row opens on that file the way 2.4 opened it.
             if (entry is null || entry.Art == PlatformArt.WorkingCopy)
             {
-                if (ResolveAsset(relativePath) is { } source)
+                // The pack's own file when this pack remembers the map, even when the editor was opened without a
+                // pack: Save goes back into that pack, and the game may be wearing something else for this piece.
+                var pack = set.Record?.Map(set.Map.FolderName) is null ? null : set.SourcePack;
+                if (ResolveAsset(relativePath, pack) is { } source)
                 {
                     pieces.Add(new PlatformPieceViewModel(relativePath, source, ticked));
                 }
@@ -933,8 +942,7 @@ public partial class PlatformEditorViewModel : ObservableObject
         // A piece saved as its own art with nothing changed is the pack's file as it stands. The untouched art is
         // not always the same picture: 3.11.3 and before wrote this for a pack's own art too, and starting from
         // the Default pack's file would put that over it at the next save.
-        if (entry is { Art: PlatformArt.Own } && IsNeutral(entry)
-            && set.SourcePack is { } holder && Path.Combine(holder.FullPath, relativePath) is var kept && File.Exists(kept))
+        if (entry.Art == PlatformArt.Own && IsNeutral(entry) && SavedFile(set, relativePath) is { } kept)
         {
             original = kept;
             note = "";
@@ -983,10 +991,28 @@ public partial class PlatformEditorViewModel : ObservableObject
 
     /// <summary>A row whose picture could not be read shows the file the pack holds instead of its untouched art,
     /// so a save leaves the pack's file as it is rather than writing over it.</summary>
-    private static void ShowSavedFile(MapSet set, PlatformPieceViewModel row, string picture) =>
-        row.ShowSaved(
-            SavedFile(set, row.RelativePath) ?? row.OriginalPath,
-            $"{Path.GetFileName(picture)}, unreadable. Showing the saved file.");
+    private static void ShowSavedFile(MapSet set, PlatformPieceViewModel row, string note) =>
+        row.ShowSaved(SavedFile(set, row.RelativePath) ?? row.OriginalPath, note);
+
+    private static string UnreadableNote(string picture) =>
+        $"{Path.GetFileName(picture)}, unreadable. Showing the saved file.";
+
+    /// <summary>3.11.3 and before wrote a pack's own piece down as untouched art with values, so laying those
+    /// values over the Default pack's piece shows other art than the pack holds, and Save would put it over the
+    /// pack's. True when the file the entry was written for cannot have come from the untouched art.</summary>
+    private static bool IsOtherArt(PlatformPieceViewModel row, PlatformPieceEntry entry, string? packRoot)
+    {
+        if (entry.Art != PlatformArt.Own || packRoot is null || row.Opacity == 0 || row.IsDefault)
+        {
+            return false;
+        }
+
+        var packFile = Path.Combine(packRoot, row.RelativePath);
+        return File.Exists(packFile)
+            && FileHasher.Hash(packFile).Equals(entry.Hash, StringComparison.OrdinalIgnoreCase)
+            && !PlatformRecolor.CouldBeFrom(
+                PlatformRecolor.Decode(row.OriginalPath), PlatformRecolor.Decode(packFile), row.Hue, row.Tone);
+    }
 
     /// <summary>Spec 9: one map's side of the editor, built the way Part A built the only map there was. The pack
     /// the values come from is the one the editor was opened with, and otherwise the pack this map's own files
@@ -1010,8 +1036,8 @@ public partial class PlatformEditorViewModel : ObservableObject
     }
 
     /// <summary>The 2.4 resolution of one piece: the pack the editor was opened with, then the game.</summary>
-    private string? ResolveAsset(string relativePath) =>
-        new AssetSources(_services.GamePath, _request.Pack?.FullPath).ResolveAsset(relativePath);
+    private string? ResolveAsset(string relativePath, Pack? pack = null) =>
+        new AssetSources(_services.GamePath, (_request.Pack ?? pack)?.FullPath).ResolveAsset(relativePath);
 
     /// <summary>Spec 5.2: the pictures the record names are fitted to their pieces and the files the pack holds
     /// are hashed against what the record was written for, both off the UI thread. The rows only change here,
@@ -1072,6 +1098,12 @@ public partial class PlatformEditorViewModel : ObservableObject
                                 zoom: cut.Zoom));
                     }
 
+                    if (IsOtherArt(row, entry, packRoot))
+                    {
+                        results.Add((row, null, "", OwnArtNoteText, null, true));
+                        continue;
+                    }
+
                     results.Add((row, fitted, picture ?? "", ChangedOutsideNote(row, entry, packRoot, hasNote), cut, false));
                 }
                 catch (Exception ex) when (ex is NotSupportedException or FileFormatException or IOException or UnauthorizedAccessException or ArgumentException)
@@ -1087,8 +1119,8 @@ public partial class PlatformEditorViewModel : ObservableObject
         {
             if (failed)
             {
-                ShowSavedFile(set, row, picture);
-                ImageError = UnreadableText(picture);
+                ShowSavedFile(set, row, note.Length > 0 ? note : UnreadableNote(picture));
+                ImageError = note.Length > 0 ? ImageError : UnreadableText(picture);
                 continue;
             }
 
@@ -1102,6 +1134,14 @@ public partial class PlatformEditorViewModel : ObservableObject
             {
                 row.Note = note;
             }
+        }
+    }
+
+    private void KeepSaved(IEnumerable<PlatformPieceViewModel> rows, string note)
+    {
+        foreach (var row in rows.ToList())
+        {
+            ShowSavedFile(_sets.First(s => s.Rows.Contains(row)), row, note);
         }
     }
 
@@ -1170,20 +1210,17 @@ public partial class PlatformEditorViewModel : ObservableObject
             if (picture is null)
             {
                 unreadable = group.Key;
-                foreach (var set in _sets)
-                {
-                    foreach (var (row, _) in set.RecordRows.Where(r => group.Any(g => g.Row == r.Row)))
-                    {
-                        ShowSavedFile(set, row, group.Key);
-                    }
-                }
-
+                KeepSaved(group.Select(r => r.Row), UnreadableNote(group.Key));
                 continue;
             }
 
             foreach (var cut in group.GroupBy(r => CutOf(r.Entry)))
             {
                 await CutAsync(WorkFor([.. cut.Select(r => r.Row)]), picture, group.Key, cut.Key, across: true);
+
+                // One piece that cannot be read stops the cut for all of them, and none may be left on the
+                // untouched art for Save to write over what the pack holds.
+                KeepSaved(cut.Select(r => r.Row).Where(r => r.Art != PieceArt.Replacement), CutFailedNoteText);
             }
         }
 
@@ -2199,6 +2236,9 @@ public partial class PlatformEditorViewModel : ObservableObject
             // S3: a file two maps of the batch share is written once, by the first set that has it, and the open
             // map's set goes first, so the pack holds the mask the preview showed rather than the last map's.
             var writtenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // Asked before the first write, because a row's own art may be the very file written over.
+            var ownArt = await Task.Run(() => _sets.SelectMany(s => s.Rows).Where(IsPacksOwnArt).ToHashSet());
             foreach (var set in _sets.OrderBy(s => s == Current ? 0 : 1))
             {
                 if (cts.IsCancellationRequested)
@@ -2217,8 +2257,6 @@ public partial class PlatformEditorViewModel : ObservableObject
                 var openLevel = set.Map.BaseLevel.LevelName;
                 await Task.Run(() =>
                 {
-                    // Asked before the first write, because a row's own art may be the very file written over.
-                    var ownArt = rows.Where(IsPacksOwnArt).ToHashSet();
                     var masks = PlatformPieceViewModel.SeamMasks(rows, model, out var missing, out _, openLevel);
                     SeamFixSkipped |= missing;
                     foreach (var row in rows)

@@ -141,6 +141,75 @@ public class PlatformEditorSaveTests
                 Assert.Equal((0, 200, 0), Colour(app, A));
             });
 
+    /// <summary>The same with a slider moved: the values are of the pack's art, not of the Default pack's.</summary>
+    [Fact]
+    public void AnOlderRecordWithValuesOverOwnArtKeepsTheSavedArt() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                var entry = new PlatformPieceEntry
+                {
+                    Art = PlatformArt.Own,
+                    Darken = 50,
+                    Hash = Hashing.FileHasher.Hash(app.InPack("Mine", A)),
+                };
+                Remember(app, entry, entry);
+            },
+            async app =>
+            {
+                await OpenAndSave(app);
+
+                Assert.Equal((0, 200, 0), Colour(app, A));
+            });
+
+    /// <summary>The Maps page opens the editor without a pack, and Save goes back into the pack whose values it
+    /// found, while the game may be wearing something else for one piece.</summary>
+    [Fact]
+    public void OpenedFromTheMapsPageItReadsThePackItSavesInto() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                File.Copy(app.InPack("Mine", A), app.InGame(A), overwrite: true);
+                var entry = new PlatformPieceEntry { Art = PlatformArt.WorkingCopy, Hash = Hashing.FileHasher.Hash(app.InPack("Mine", B)) };
+                Remember(app, entry, entry);
+            },
+            async app =>
+            {
+                var snapshot = app.Shell.Snapshot!;
+                var editor = new PlatformEditorViewModel(
+                    app.Services,
+                    app.Dialogs,
+                    snapshot.Packs,
+                    snapshot.MapStatuses,
+                    new PlatformEditorRequest([Grove()], null, SourcePack: snapshot.Packs.Single(p => p.Name == "Mine")));
+                Assert.Equal("Mine", editor.PackName);
+
+                await editor.SaveOnlyCommand.ExecuteAsync(null);
+                editor.Cleanup();
+
+                Assert.Equal((0, 200, 0), Colour(app, B));
+            });
+
+    [Fact]
+    public void ACutThatFailsOnOnePieceKeepsTheOthersSavedFiles() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                File.WriteAllText(app.InPack("Default", B), "not a picture");
+                var entry = new PlatformPieceEntry { Art = PlatformArt.Across, Picture = Picture(app, "red.png", 200, 0, 0) };
+                Remember(app, entry, entry);
+            },
+            async app =>
+            {
+                await OpenAndSave(app);
+
+                Assert.Equal((0, 200, 0), Colour(app, A));
+                Assert.Equal((0, 200, 0), Colour(app, B));
+            });
+
     [Fact]
     public void APieceWhosePictureIsGoneKeepsItsSavedFile() =>
         AppHarness.Run(
