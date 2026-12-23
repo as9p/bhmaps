@@ -9,6 +9,23 @@ and `.jpg` files inside the `mapArt` folder and inside its own library, plus its
 folder, and it keeps a copy of every original so it can put it back. The game's data files are read and never written, and
 nothing else in the game install is touched.
 
+## What is new in 3.11.4
+
+A bug hunt through the whole app. Fixed:
+
+- **Edit platforms** no longer replaces a pack's own platforms with the game's. Opening a pack that had its own art and saving it twice did that.
+- **Edit background** on a saved picture opens on the picture it was made from. Before, blur, hue and darken went on a second time.
+- **Default pack:** a file in use during a capture no longer leaves Default incomplete. Running the first setup again no longer suggests replacing the Default pack you have.
+- **Undo** is dropped when you change the game or library folder, so it can't write old files into the new one. A write that breaks off halfway now says so and offers Undo.
+- **Closing BhMaps** while it writes waits for the write, so a pack is never left half applied.
+- **Read-only files**, common out of zips, no longer block apply, reset, undo or delete.
+- **One bad file** (locked, damaged, or only in the cloud) no longer stops a whole import, apply or Refresh.
+- **Phone photos** no longer come in lying on their side.
+- Copying, moving, renaming and deleting maps and pictures keeps the right edit values and map-select pictures with them, and leaves other maps alone.
+- Replacing a map from a pack that only has a background for it keeps your platforms.
+- A new picture shows on every row of Backgrounds without a Refresh.
+- Packs found outside the packs folder are read-only and no longer offer Delete, Move or Rename for their pictures.
+
 ## What is new in 3.11.3
 
 - Fixed map previews that drew turned art pieces unturned. Shadowscar Landing's dragon wings now lie where the game puts them, in the preview, the platform editor and the written thumbnail. Previews render again once after the update.
@@ -930,8 +947,9 @@ own art, and Reset puts that art back.
   included. Sources are only read, never moved or deleted.
 - **Undo** works by copying the files a write is about to overwrite or delete into
   `%APPDATA%\BhMaps\undo\` first, before the write starts. Restoring puts those files back and
-  deletes the ones that were not there before. Only writes into the game folder get a snapshot;
-  changes to the library, including deleting a pack, cannot be undone.
+  deletes the ones that were not there before. Moves, replaces, duplicates and deletes of
+  maps and pictures in the library get a snapshot too. Deleting a whole pack, importing a folder and a
+  plain copy do not.
 - The **applied record**, `applied.json`, is written by every apply, reset and undo: for each game
   file the app wrote, the source it came from, the hash of the bytes written and the hash of the
   source at the time. The undo session keeps a copy, so Undo puts the record back with the files.
