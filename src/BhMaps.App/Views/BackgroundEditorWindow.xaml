@@ -556,6 +556,7 @@
                 Content="Cancel"
                 FocusVisualStyle="{StaticResource DialogFocusRing}"
                 IsCancel="True"
+                IsEnabled="{Binding CanCloseWindow}"
                 Style="{StaticResource PlainButton}" />
         <!-- 3.6 E1: asks for its own pack name, so a bad name in the box does not hold it. -->
         <Button Margin="0,0,8,0"

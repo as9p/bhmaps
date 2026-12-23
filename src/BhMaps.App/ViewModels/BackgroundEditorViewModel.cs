@@ -272,7 +272,16 @@ public partial class BackgroundEditorViewModel : ObservableObject
     public bool CanSave => CanAddAsNew && PackNameError.Length == 0;
 
     /// <summary>3.6 E1: the Save rule without the pack name, because Add as new asks for its own.</summary>
-    public bool CanAddAsNew => HasSource && SelectedMap is not null;
+    public bool CanAddAsNew => HasSource && SelectedMap is not null && !IsSaving;
+
+    /// <summary>True while a save writes. The window stays open for it, so what it saved still reaches the pages.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave), nameof(CanAddAsNew), nameof(CanCloseWindow))]
+    [NotifyCanExecuteChangedFor(nameof(SaveAndApplyCommand), nameof(SaveOnlyCommand), nameof(AddAsNewCommand))]
+    public partial bool IsSaving { get; set; }
+
+    public bool CanCloseWindow => !IsSaving;
 
     private FitOptions Options => PictureFits.Options(
         Fit, PanX, PanY, DarkenPercent / 100.0, Hue, SaturationPercent / 100.0, ContrastPercent / 100.0, BlurPercent / 100.0, Zoom);
@@ -660,6 +669,7 @@ public partial class BackgroundEditorViewModel : ObservableObject
         var options = Options;
         var darken = DarkenPercent;
         var packRoot = PackScanner.PackRootFor(_services.LibraryPath, EffectivePackName);
+        IsSaving = true;
         try
         {
             // The original, not the working bitmap: Save fits at 2048x1151 (spec 7.2).
@@ -695,12 +705,18 @@ public partial class BackgroundEditorViewModel : ObservableObject
             Saved = new BackgroundSave(
                 packFile, slot, SelectedMap?.DisplayNames ?? slot, apply, EffectivePackName,
                 allMaps || _fileNameOverride is not null);
-            CloseRequested?.Invoke(true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
         {
             _dialogs.Error("Could not save the background", ex.Message);
+            return;
         }
+        finally
+        {
+            IsSaving = false;
+        }
+
+        CloseRequested?.Invoke(true);
     }
 
     private string PackFilePath() =>

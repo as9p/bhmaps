@@ -104,6 +104,50 @@ public class AppPagesTests
                 return Task.CompletedTask;
             });
 
+    /// <summary>The window's X during a write waits for it; during a scan it does not.</summary>
+    [Fact]
+    public void ClosingWaitsForAWriteAndNotForAScan() =>
+        AppHarness.Run(
+            app => Directory.CreateDirectory(app.InGame("Grove")),
+            async app =>
+            {
+                Assert.True(app.Shell.AskToClose());
+
+                var scan = app.Shell.RescanAsync();
+                Assert.True(app.Shell.IsBusy);
+                Assert.True(app.Shell.AskToClose());
+                await scan;
+
+                var gate = new TaskCompletionSource();
+                var write = app.Shell.RunGameWriteAsync("Applying", [], (_, _) => gate.Task, "Applied.");
+                await Task.Delay(50);
+                Assert.False(app.Shell.AskToClose());
+                gate.SetResult();
+                await write;
+
+                Assert.True(app.Shell.CloseWhenDone);
+                Assert.True(app.Shell.AskToClose());
+            });
+
+    [Fact]
+    public void TheBackgroundEditorStaysOpenWhileItSaves() =>
+        AppHarness.Run(
+            app => SyntheticImage.SaveQuadrants(app.InPack("Mine", "Backgrounds", "sunset.jpg"), 400, 200),
+            async app =>
+            {
+                var editor = Editor(app, app.InPack("Mine", "Backgrounds", "sunset.jpg"), "Mine");
+                var closableAtTheEnd = false;
+                editor.CloseRequested += _ => closableAtTheEnd = editor.CanCloseWindow;
+
+                var save = editor.SaveOnlyCommand.ExecuteAsync(null);
+
+                Assert.False(editor.CanCloseWindow);
+                Assert.False(editor.SaveAndApplyCommand.CanExecute(null));
+                await save;
+                Assert.True(closableAtTheEnd);
+                Assert.True(File.Exists(app.InPack("Mine", "Backgrounds", Slot)));
+            });
+
     private static BackgroundEditorViewModel Editor(AppHarness app, string path, string? packName) =>
         new(
             app.Services,

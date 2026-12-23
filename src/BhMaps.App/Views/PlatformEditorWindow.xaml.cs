@@ -46,6 +46,8 @@ public partial class PlatformEditorWindow : Window
     public PlatformEditorWindow()
     {
         InitializeComponent();
+        // The title bar's X and Alt+F4, which the Cancel button's own state says nothing about.
+        Closing += (_, e) => e.Cancel = DataContext is PlatformEditorViewModel { CanCloseWindow: false };
         _sharpen = new DispatcherTimer { Interval = SharpenDelay };
         _sharpen.Tick += (_, _) => Sharpen();
         Closed += (_, _) => _sharpen.Stop();

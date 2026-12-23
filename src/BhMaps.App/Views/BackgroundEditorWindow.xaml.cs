@@ -12,6 +12,8 @@ public partial class BackgroundEditorWindow : Window
     public BackgroundEditorWindow()
     {
         InitializeComponent();
+        // The title bar's X and Alt+F4, which the Cancel button's own state says nothing about.
+        Closing += (_, e) => e.Cancel = DataContext is BackgroundEditorViewModel { CanCloseWindow: false };
         DataContextChanged += (_, e) =>
         {
             if (e.OldValue is BackgroundEditorViewModel old)

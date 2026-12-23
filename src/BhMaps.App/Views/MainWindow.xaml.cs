@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -14,6 +15,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Loaded += OnLoaded;
+        Closing += OnClosing;
         Closed += OnClosed;
         PreviewKeyDown += OnPreviewKeyDown;
         StateChanged += OnStateChanged;
@@ -46,6 +48,46 @@ public partial class MainWindow : Window
     }
 
     /// <summary>App.xaml.cs adds its own Closed handler to shut the application down; both run.</summary>
+    /// <summary>A write that is running is finished first: the process ending under it would leave a file in the game
+    /// cut off halfway.</summary>
+    private void OnClosing(object? sender, CancelEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm || vm.AskToClose())
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        vm.PropertyChanged -= OnBusyChanged;
+        vm.PropertyChanged += OnBusyChanged;
+    }
+
+    private void OnBusyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.IsBusy) && sender is MainViewModel { IsBusy: false } vm)
+        {
+            // Behind whatever the write does next: its rescan, or the list of files that could not be written.
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => CloseAfterWrite(vm));
+        }
+    }
+
+    private void CloseAfterWrite(MainViewModel vm)
+    {
+        if (vm.IsBusy || !vm.CloseWhenDone)
+        {
+            return;
+        }
+
+        vm.PropertyChanged -= OnBusyChanged;
+        if (OwnedWindows.Count > 0 || vm.Status.Kind is StatusKind.Error)
+        {
+            vm.StayOpen();
+            return;
+        }
+
+        Close();
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
         Closed -= OnClosed;
