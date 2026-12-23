@@ -11,7 +11,8 @@ public static class PackExporter
     private static readonly string[] RecordFileNames = [PlatformEditRecord.FileName, BackgroundEditRecord.FileName];
 
     /// <summary>Copies the pack folder to destinationRoot\&lt;pack name&gt;\&lt;Folder&gt;\&lt;file&gt;, then the pack's
-    /// edit records to destinationRoot\&lt;pack name&gt;\ (spec 3.2). A pack with no records exports its pictures alone.
+    /// edit records to destinationRoot\&lt;pack name&gt;\ (spec 3.2) and its own map-select pictures to
+    /// images\thumbnails there. A pack with no records exports its pictures alone.
     /// A pack that wraps a mapArt folder (3.6 P2) exports its content root under the pack's own name, without the
     /// wrapper, so the exported folder is laid out like the game tree either way.</summary>
     public static ApplyResult Export(Pack pack, string destinationRoot, IProgress<string>? progress = null, CancellationToken ct = default)
@@ -20,10 +21,14 @@ public static class PackExporter
         var result = PackApplier.ApplyPack(pack, destination, progress, ct);
         var copied = result.Copied;
         var failures = new List<FileFailure>(result.Failures);
-        foreach (var name in RecordFileNames)
+        IEnumerable<(string Full, string Relative)> beside =
+        [
+            .. RecordFileNames.Select(name => (Path.Combine(pack.FullPath, name), name)),
+            .. PackPictures.All(pack),
+        ];
+        foreach (var (source, name) in beside)
         {
             ct.ThrowIfCancellationRequested();
-            var source = Path.Combine(pack.FullPath, name);
             if (!File.Exists(source))
             {
                 continue;
@@ -33,7 +38,7 @@ public static class PackExporter
             progress?.Report(name);
             try
             {
-                Directory.CreateDirectory(destination);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 FileOps.Copy(source, target);
                 copied++;
             }

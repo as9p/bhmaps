@@ -98,9 +98,41 @@ public static class PackCopier
                 .. RecordFileNames.Select(name => LibraryRelative(pack, name)),
             ];
 
+    /// <summary>Every library-relative path CopyMap may write or remove in the target: the source's files, the
+    /// ones the target holds for the map, both sides' map-select pictures and the records.</summary>
+    public static IReadOnlyList<string> TouchedByCopy(Pack source, Pack target, MapEntry map, MapCatalog catalog) =>
+        target.IsDiscovered
+            ? []
+            :
+            [
+                .. Touched(target, [.. MapFiles(source, map, catalog), .. MapFiles(target, map, catalog)])
+                    .Concat(PackPictures.CopyTargets(source, target, WholeMap(map, catalog), catalog.Maps)
+                        .Concat(OwnPictures(target, map, catalog))
+                        .Select(full => LibraryRelativeFull(target, full)))
+                    .Distinct(StringComparer.OrdinalIgnoreCase),
+            ];
+
+    /// <summary>Every library-relative path RemoveMap may change in the pack.</summary>
+    public static IReadOnlyList<string> TouchedByRemove(Pack pack, MapEntry map, MapCatalog catalog) =>
+        pack.IsDiscovered
+            ? []
+            :
+            [
+                .. Touched(pack, MapFiles(pack, map, catalog)),
+                .. OwnPictures(pack, map, catalog).Select(full => LibraryRelativeFull(pack, full)),
+            ];
+
+    /// <summary>True when the target already has what the source would bring for this map: platforms of its own
+    /// when the source has platforms, or one of the same background pictures.</summary>
+    public static bool AlreadyHas(Pack source, Pack target, MapEntry map, MapCatalog catalog) =>
+        (PlatformFiles(source, map).Count > 0
+            && (PlatformFiles(target, map).Count > 0
+                || PlatformFiles(source, map).Any(r => File.Exists(Path.Combine(target.FullPath, r)))))
+        || BackgroundFiles(source, map, catalog).Any(r => File.Exists(Path.Combine(target.FullPath, r)));
+
     /// <summary>Spec 4.1: the map's files into the target under the same relative paths, with its record entries
-    /// merged into the target's records. Skipped, with nothing written, when the target already holds any of
-    /// them and replace is false.</summary>
+    /// merged into the target's records. Skipped, with nothing written, when the target already has the map
+    /// (<see cref="AlreadyHas"/>) and replace is false.</summary>
     public static PackCopyResult CopyMap(Pack source, Pack target, MapEntry map, MapCatalog catalog, bool replace)
     {
         if (target.IsDiscovered)
@@ -114,7 +146,7 @@ public static class PackCopier
             return PackCopyResult.Nothing;
         }
 
-        var occupied = files.Any(r => File.Exists(Path.Combine(target.FullPath, r)));
+        var occupied = AlreadyHas(source, target, map, catalog);
         if (occupied && !replace)
         {
             return PackCopyResult.WasSkipped;
@@ -126,10 +158,11 @@ public static class PackCopier
         if (occupied)
         {
             // The target's own copy goes first, so a map whose folder held files this one does not leaves none
-            // of them behind pretending to belong to the copy.
-            var cleared = RemoveMap(target, map, catalog);
-            removed.AddRange(cleared.Removed);
-            failures.AddRange(cleared.Failures);
+            // of them behind pretending to belong to the copy. Only the half the source brings goes: a pack that
+            // has just a background for the map must not cost the target its platforms.
+            var platforms = PlatformFiles(source, map).Count > 0;
+            var backgrounds = BackgroundFiles(source, map, catalog).Count > 0;
+            RemoveHalves(target, map, catalog, platforms, backgrounds, removed, failures);
         }
 
         foreach (var relativePath in files)
@@ -138,10 +171,17 @@ public static class PackCopier
         }
 
         // 3.7: the map's own map-select picture travels with its art.
-        failures.AddRange(PackPictures.CopyIntoPack(source, target, map, catalog.Maps));
-        MergeRecords(source, target, map, files, written);
+        var pictures = new List<string>();
+        failures.AddRange(PackPictures.CopyIntoPack(source, target, WholeMap(map, catalog), catalog.Maps, pictures));
+        MergeRecords(source, target, map, written);
         return new PackCopyResult(
-            [.. written.Select(r => LibraryRelative(target, r))], removed, false, failures);
+            [
+                .. written.Select(r => LibraryRelative(target, r)),
+                .. pictures.Select(full => LibraryRelativeFull(target, full)),
+            ],
+            removed,
+            false,
+            failures);
     }
 
     /// <summary>Spec 4.1: one Backgrounds jpg and its background record entry.</summary>
@@ -165,14 +205,7 @@ public static class PackCopier
         var written = new List<string>();
         var failures = new List<FileFailure>();
         CopyInto(source.FullPath, target.FullPath, relativePath, written, failures);
-        if (BackgroundEditRecord.Load(source.FullPath).Entry(relativePath) is { } entry)
-        {
-            var record = BackgroundEditRecord.Load(target.FullPath);
-            record.Set(relativePath, entry);
-            record.Save(target.FullPath);
-            written.Add(BackgroundEditRecord.FileName);
-        }
-
+        MergeBackgrounds(source, target, written);
         return new PackCopyResult([.. written.Select(r => LibraryRelative(target, r))], [], false, failures);
     }
 
@@ -188,15 +221,71 @@ public static class PackCopier
         var removed = new List<string>();
         var failures = new List<FileFailure>();
 
-        // The same pieces the two narrow removes use, in the order this whole-map remove has always run them:
-        // both halves of the files first, so the folder is empty by the time we try to delete it, then one write
-        // of each record rather than one per slot.
-        DeleteFiles(pack, MapFiles(pack, map, catalog), removed, failures);
-        DeleteEmptyFolder(pack, map.FolderName);
-        DropPlatformEntry(pack, map.FolderName, removed);
-        DropBackgroundEntries(pack, map.BackgroundSlots, removed);
+        RemoveHalves(pack, map, catalog, platforms: true, backgrounds: true, removed, failures);
         return new PackCopyResult([], removed, false, failures);
     }
+
+    /// <summary>The platforms, the backgrounds or both of one map, out of the pack, with the pack's own map-select
+    /// pictures of it, which show the art that is going. Both halves of the files go first, so the folder is empty
+    /// by the time we try to delete it, then one write of each record rather than one per slot.</summary>
+    private static void RemoveHalves(
+        Pack pack,
+        MapEntry map,
+        MapCatalog catalog,
+        bool platforms,
+        bool backgrounds,
+        List<string> removed,
+        List<FileFailure> failures)
+    {
+        // Read before anything is deleted: the two lists come from the scan, the pictures from the disk.
+        IReadOnlyList<string> files =
+        [
+            .. platforms ? PlatformFiles(pack, map) : [],
+            .. backgrounds ? BackgroundFiles(pack, map, catalog) : [],
+        ];
+        DeleteFiles(pack, files, removed, failures);
+        foreach (var picture in OwnPictures(pack, map, catalog))
+        {
+            try
+            {
+                FileOps.Delete(picture);
+                removed.Add(LibraryRelativeFull(pack, picture));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failures.Add(new FileFailure(picture, ex.Message));
+            }
+        }
+
+        if (platforms)
+        {
+            DeleteEmptyFolder(pack, map.FolderName);
+            DropPlatformEntry(pack, map.FolderName, removed);
+        }
+
+        if (backgrounds)
+        {
+            // Only the slots this map owns: one it merely names belongs to another map, whose picture stays.
+            DropBackgroundEntries(
+                pack,
+                map.BackgroundSlots.Where(slot => MapForSlot(catalog, slot) is { } owner
+                    && owner.FolderName.Equals(map.FolderName, StringComparison.OrdinalIgnoreCase)),
+                removed);
+        }
+    }
+
+    /// <summary>The folder's own entry in the catalog for a layout of it, since a layout names only its own
+    /// map-select pictures and a copy or a delete takes the whole folder.</summary>
+    private static MapEntry WholeMap(MapEntry map, MapCatalog catalog) =>
+        catalog.Maps.FirstOrDefault(m => m.FolderName.Equals(map.FolderName, StringComparison.OrdinalIgnoreCase)) ?? map;
+
+    private static IEnumerable<string> OwnPictures(Pack pack, MapEntry map, MapCatalog catalog) =>
+        PackPictures.Match(pack, [WholeMap(map, catalog)], catalog.Maps).Select(p => p.SourcePath);
+
+    /// <summary>The library-relative form of a file anywhere in the pack's own folder, the pictures beside a
+    /// wrapped mapArt included.</summary>
+    private static string LibraryRelativeFull(Pack pack, string fullPath) =>
+        Path.Combine(PacksFolderName, pack.Name, Path.GetRelativePath(pack.FolderPath, fullPath));
 
     /// <summary>The platforms half of RemoveMap: the map's files in the pack's own folder for it, the folder
     /// itself once it is empty, and its platform record entry. The map's background slot, its jpg and its
@@ -327,7 +416,10 @@ public static class PackCopier
     /// <summary>DuplicatePaths for a scanned pack, read from its content root, so a discovered pack (read-only,
     /// outside packs\) can still be duplicated into packs\ as a pack of the user's own.</summary>
     public static IReadOnlyList<string> DuplicatePaths(Pack pack, string copyName) =>
-        DuplicatePathsFrom(pack.FullPath, copyName);
+    [
+        .. DuplicatePathsFrom(pack.FullPath, copyName),
+        .. PackPictures.BesideContent(pack).Select(p => Path.Combine(PacksFolderName, copyName, p.Relative)),
+    ];
 
     private static IReadOnlyList<string> DuplicatePathsFrom(string from, string copyName)
     {
@@ -348,11 +440,19 @@ public static class PackCopier
 
     /// <summary>DuplicatePack for a scanned pack, read from its content root. The copy always lands in packs\.</summary>
     public static string DuplicatePack(string libraryPath, Pack pack, string copyName) =>
-        DuplicatePackFrom(libraryPath, pack.FullPath, copyName);
+        DuplicatePackFrom(libraryPath, pack.FullPath, copyName, PackPictures.BesideContent(pack));
 
-    private static string DuplicatePackFrom(string libraryPath, string from, string copyName)
+    private static string DuplicatePackFrom(
+        string libraryPath, string from, string copyName, IReadOnlyList<(string Full, string Relative)>? extra = null)
     {
         var to = Path.Combine(libraryPath, PacksFolderName, copyName);
+
+        // Checked before the try, whose catch clears the folder: it may only ever clear one this copy made.
+        if (Directory.Exists(to) || File.Exists(to))
+        {
+            throw new IOException($"{copyName} already exists.");
+        }
+
         try
         {
             foreach (var directory in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
@@ -364,6 +464,13 @@ public static class PackCopier
             foreach (var relativePath in DuplicateSources(from))
             {
                 File.Copy(Path.Combine(from, relativePath), Path.Combine(to, relativePath), overwrite: false);
+            }
+
+            foreach (var (full, relative) in extra ?? [])
+            {
+                var target = Path.Combine(to, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(full, target, overwrite: false);
             }
         }
         catch
@@ -507,37 +614,60 @@ public static class PackCopier
         }
     }
 
-    /// <summary>The map's entry in each record, copied over whatever the target held for it.</summary>
-    private static void MergeRecords(
-        Pack source, Pack target, MapEntry map, IReadOnlyList<string> files, List<string> written)
+    /// <summary>The map's entry in each record, for the files that were written. A file the source has no entry
+    /// for takes the target's entry away with it, since those values were for the file that is gone.</summary>
+    private static void MergeRecords(Pack source, Pack target, MapEntry map, List<string> written)
     {
-        if (PlatformEditRecord.Load(source.FullPath).Map(map.FolderName) is { } entry)
+        var folder = map.FolderName + Path.DirectorySeparatorChar;
+        if (written.Any(r => r.StartsWith(folder, StringComparison.OrdinalIgnoreCase)))
         {
             var record = PlatformEditRecord.Load(target.FullPath);
-            record.SetMap(map.FolderName, entry.SavedAt, entry.Pieces);
+            var entry = PlatformEditRecord.Load(source.FullPath).Map(map.FolderName);
+            var changed = entry is not null || record.Map(map.FolderName) is not null;
+            if (entry is not null)
+            {
+                record.SetMap(map.FolderName, entry.SavedAt, entry.Pieces);
+            }
+            else
+            {
+                record.RemoveMap(map.FolderName);
+            }
+
+            if (changed)
+            {
+                record.Save(target.FullPath);
+                written.Add(PlatformEditRecord.FileName);
+            }
+        }
+
+        MergeBackgrounds(source, target, written);
+    }
+
+    /// <summary>The background half of MergeRecords, for the Backgrounds files in <paramref name="written"/>.</summary>
+    private static void MergeBackgrounds(Pack source, Pack target, List<string> written)
+    {
+        var from = BackgroundEditRecord.Load(source.FullPath);
+        var record = BackgroundEditRecord.Load(target.FullPath);
+        var changed = false;
+        foreach (var relativePath in written.Where(
+            r => r.StartsWith(BackgroundsFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (from.Entry(relativePath) is { } entry)
+            {
+                record.Set(relativePath, entry);
+                changed = true;
+            }
+            else
+            {
+                changed |= record.Remove(relativePath);
+            }
+        }
+
+        if (changed)
+        {
             record.Save(target.FullPath);
-            written.Add(PlatformEditRecord.FileName);
+            written.Add(BackgroundEditRecord.FileName);
         }
-
-        var backgrounds = BackgroundEditRecord.Load(source.FullPath);
-        var slots = files
-            .Where(r => r.StartsWith(BackgroundsFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            .Select(r => (Relative: r, Entry: backgrounds.Entry(r)))
-            .Where(x => x.Entry is not null)
-            .ToList();
-        if (slots.Count == 0)
-        {
-            return;
-        }
-
-        var targetRecord = BackgroundEditRecord.Load(target.FullPath);
-        foreach (var slot in slots)
-        {
-            targetRecord.Set(slot.Relative, slot.Entry!);
-        }
-
-        targetRecord.Save(target.FullPath);
-        written.Add(BackgroundEditRecord.FileName);
     }
 
     private static void CopyInto(
