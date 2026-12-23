@@ -180,8 +180,17 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    private const string ClosingText = "Closing when done.";
+
+    /// <summary>Whether the operation running now writes nothing.</summary>
+    private bool _readsOnly;
+
+    /// <summary>Rescans under way, counted over all their steps: between those <see cref="IsBusy"/> is false for a
+    /// moment.</summary>
+    private int _rescans;
+
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNotBusy), nameof(CanWrite))]
+    [NotifyPropertyChangedFor(nameof(IsNotBusy), nameof(CanWrite), nameof(CanCloseNow))]
     [NotifyCanExecuteChangedFor(
         nameof(RescanFromKeyCommand),
         nameof(RefreshGameCommand),
@@ -1409,13 +1418,28 @@ public partial class MainViewModel : ObservableObject
     /// showing those maps can put them first (spec 11); null when nothing was written or the caller cannot say.</summary>
     public async Task RescanAsync(IReadOnlyList<string>? writtenFolders = null)
     {
+        _rescans++;
+        try
+        {
+            await RescanCoreAsync(writtenFolders);
+        }
+        finally
+        {
+            _rescans--;
+            OnPropertyChanged(nameof(CanCloseNow));
+        }
+    }
+
+    private async Task RescanCoreAsync(IReadOnlyList<string>? writtenFolders)
+    {
         // Before the scan, because a missing folder scans to an empty tree rather than throwing, and after it,
         // because the folder can go or come back while the scan is reading it.
         GameFolderMissing = !GameFolderExists();
         ScanSnapshot? snapshot = null;
         var ok = await RunBusyAsync(
             "Scanning",
-            (progress, ct) => Task.Run(() => { snapshot = Services.Scan(progress, ct); }, ct));
+            (progress, ct) => Task.Run(() => { snapshot = Services.Scan(progress, ct); }, ct),
+            readsOnly: true);
         GameFolderMissing = !GameFolderExists();
         if (!ok || snapshot is null)
         {
@@ -1633,7 +1657,7 @@ public partial class MainViewModel : ObservableObject
         _readingGameData = true;
         try
         {
-            if (!await RunBusyAsync("Reading game data", (_, ct) => Services.LevelData.RefreshAsync(ct)))
+            if (!await RunBusyAsync("Reading game data", (_, ct) => Services.LevelData.RefreshAsync(ct), readsOnly: true))
             {
                 // The read failed or was cancelled, and the strip says so; the pages still need a scan, because
                 // on a first run this is the only one they get.
@@ -1671,6 +1695,34 @@ public partial class MainViewModel : ObservableObject
 
         _ = RescanAsync();
     }
+
+    /// <summary>Whether the window may close now. Not while files are being written, which would leave one of them cut
+    /// off halfway; a scan only reads, so it is dropped, unless it is the end of a write the window is waiting for,
+    /// which may still have something to say.</summary>
+    public bool CanCloseNow => CloseWhenDone ? !IsBusy && _rescans == 0 : !IsBusy || _readsOnly;
+
+    /// <summary>The window was asked to close during a write, and does once the write is over.</summary>
+    public bool CloseWhenDone { get; private set; }
+
+    /// <summary>The window's answer to its X: true lets it close, false has it wait for the write.</summary>
+    public bool AskToClose()
+    {
+        if (CanCloseNow)
+        {
+            return true;
+        }
+
+        if (!CloseWhenDone)
+        {
+            CloseWhenDone = true;
+            Status.Text = ClosingText;
+        }
+
+        return false;
+    }
+
+    /// <summary>The write ended in something to read, so the window stays open for it.</summary>
+    public void StayOpen() => CloseWhenDone = false;
 
     /// <summary>Stops the two timers, cancels the update work and drops the level-data subscription. Called once,
     /// when the window closes, so none of them keeps waking a dispatcher that is on its way out.</summary>
@@ -1751,12 +1803,15 @@ public partial class MainViewModel : ObservableObject
         string label,
         Func<IProgress<string>, CancellationToken, Task> work,
         bool prefixProgress = true,
-        Func<Task>? retry = null)
+        Func<Task>? retry = null,
+        bool readsOnly = false)
     {
         if (IsBusy)
         {
             return false;
         }
+
+        _readsOnly = readsOnly;
 
         // What the strip was saying before this took it over. An operation that runs inside another one, which is
         // the rescan every write ends with, must not swallow the line the write left.
@@ -1773,7 +1828,8 @@ public partial class MainViewModel : ObservableObject
                 // over. Late is the same as never here: it must not be written over the outcome.
                 if (live)
                 {
-                    Status.Text = prefixProgress ? $"{label}: {message}" : message;
+                    var line = prefixProgress ? $"{label}: {message}" : message;
+                    Status.Text = CloseWhenDone ? $"{ClosingText} {line}" : line;
                 }
             });
         try

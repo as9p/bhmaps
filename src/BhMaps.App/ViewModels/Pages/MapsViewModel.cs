@@ -252,7 +252,9 @@ public partial class MapsViewModel : PageViewModel, ITileSized
                     }
                 },
                 ct),
-            $"Reset {MainViewModel.Count(count, "map")} to the Default pack.",
+            defaultPack is null
+                ? $"Reset {MainViewModel.Count(count, "folder")}. Brawlhalla puts its own art back on the next launch."
+                : $"Reset {MainViewModel.Count(count, "map")} to the Default pack.",
             libraryUndoPaths: RecordReset.UndoPaths(allMatched, Shell.Services.LibraryPath),
             artMaps: snapshot.Catalog.Maps,
             resetThumbnails: true,

@@ -313,10 +313,18 @@ public partial class SettingsPageViewModel : PageViewModel
     [RelayCommand]
     private Task CheckNowAsync() => Shell.CheckForUpdateAsync(force: true);
 
-    /// <summary>The window has no close guard of its own; what closing could cut off is an operation still
-    /// writing. An update asked for while the shell is busy waits for it rather than stopping it.</summary>
+    /// <summary>The window stays open while something writes, and the new exe waits only a short time for this
+    /// one to end, so the swap must not start then. An update asked for while the shell is busy waits for it rather than stopping it.</summary>
     private bool ReadyToClose()
     {
+        // Closing the main window takes an open editor with it, whatever the editor says about a save under way.
+        if (Application.Current?.MainWindow is { OwnedWindows.Count: > 0 })
+        {
+            Shell.Dialogs.Error(
+                "Update not installed", "Another BhMaps window is open. Close it, then press Update again.");
+            return false;
+        }
+
         if (!Shell.IsBusy)
         {
             return true;
@@ -491,7 +499,7 @@ public partial class SettingsPageViewModel : PageViewModel
     [RelayCommand]
     private async Task RefreshGameDataAsync()
     {
-        var ok = await Shell.RunBusyAsync("Reading game data", (_, ct) => Services.LevelData.RefreshAsync(ct));
+        var ok = await Shell.RunBusyAsync("Reading game data", (_, ct) => Services.LevelData.RefreshAsync(ct), readsOnly: true);
         await Shell.RescanAsync();
 
         // After the rescan, because the scan puts back whatever line it found on the strip when it started.

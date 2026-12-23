@@ -39,6 +39,8 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
     /// Default pack is the game's own files).</summary>
     public const string NoCutFromDefaultText = "Nothing moves out of the Default pack";
 
+    public const string NoCutFromReadOnlyText = "This pack is outside the packs folder, so it is read-only";
+
     /// <summary>The folder a pack keeps its background images in. Every other folder is a map.</summary>
     private const string BackgroundsFolder = "Backgrounds";
 
@@ -101,8 +103,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
     /// <summary>A picture can only go into a pack the app writes to: not a discovered pack, which is read-only,
     /// and not Default, which is the game's own files (spec 7.5).</summary>
     public bool CanAddImage =>
-        Pack is { IsDiscovered: false } pack
-        && !pack.Name.Equals(DefaultPack.Name, StringComparison.OrdinalIgnoreCase);
+        Pack is { } pack && CanRemoveFrom(pack);
 
     /// <summary>3.7.3: the Add image card while <see cref="CanAddImage" /> holds, otherwise empty. The view puts it
     /// after <see cref="Items" />, apart from them, so nothing that walks the pictures ever meets it.</summary>
@@ -232,7 +233,9 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
             return;
         }
 
-        var isDefault = pack.Name.Equals(DefaultPack.Name, StringComparison.OrdinalIgnoreCase);
+        // Nothing comes out of the Default pack, which is the game's own art, or out of a pack found outside packs\,
+        // which is read-only: a delete there would fail and still put the map in the game back to default.
+        var canRemove = CanRemoveFrom(pack);
         var items = new List<TileMenuCommand>();
         if (tile.Map is { } owner)
         {
@@ -276,7 +279,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
 
         items.Add(new TileMenuCommand(
             "Copy to pack...", new AsyncRelayCommand(() => CopyTileAsync(tile, cut: false)), Gesture: "Ctrl+C"));
-        if (!isDefault)
+        if (canRemove)
         {
             items.Add(new TileMenuCommand(
                 "Move to pack...", new AsyncRelayCommand(() => CopyTileAsync(tile, cut: true)), Gesture: "Ctrl+X"));
@@ -288,7 +291,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
                 "Show in folder", new RelayCommand(() => ShowInFolder(tile.PicturePath ?? tile.FolderPath!))));
         }
 
-        if (tile.Map is { } removable && !isDefault)
+        if (tile.Map is { } removable && canRemove)
         {
             items.Add(TileMenuCommand.Separator());
             items.Add(new TileMenuCommand(
@@ -296,7 +299,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
                 new AsyncRelayCommand(() => DeleteMapFromPackAsync(removable)),
                 IsDestructive: true));
         }
-        else if (tile.Map is null && tile.PicturePath is { } file && !isDefault)
+        else if (tile.Map is null && tile.PicturePath is { } file && canRemove)
         {
             items.Add(TileMenuCommand.Separator());
             items.Add(new TileMenuCommand(
@@ -307,6 +310,9 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
 
         tile.MenuItems = items;
     }
+
+    private static bool CanRemoveFrom(Pack pack) =>
+        !pack.IsDiscovered && !pack.Name.Equals(DefaultPack.Name, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The 2.5 picture lines, in their order: the chooser, every map, then the editor. The per-map
     /// apply of 2.5 is gone: on a map tile Apply to {map} above it already names that map. 3.1 C9: "Edit" says
@@ -445,9 +451,9 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
             return;
         }
 
-        if (cut && pack.Name.Equals(DefaultPack.Name, StringComparison.OrdinalIgnoreCase))
+        if (cut && !CanRemoveFrom(pack))
         {
-            ShowHint(NoCutFromDefaultText);
+            ShowHint(pack.IsDiscovered ? NoCutFromReadOnlyText : NoCutFromDefaultText);
             return;
         }
 

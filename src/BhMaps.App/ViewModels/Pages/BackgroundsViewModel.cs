@@ -48,15 +48,24 @@ public partial class BackgroundsViewModel : RowsPageViewModel
         OnPropertyChanged(nameof(HasPictures));
     }
 
-    /// <summary>3.6 L1: the count is not reset here, because the rows left as they were are not counted again;
-    /// a save that names its folders writes no any-map picture, so the count it had still holds. A fallback to
-    /// the full refresh comes back through the override above, which does reset it.</summary>
+    /// <summary>3.6 L1: the count is not reset here, because the rows left as they were are not counted again. An
+    /// any-map picture that came or went is on every row, so that is the full refresh, which does reset it: pictures
+    /// just added and put on one map are written with that map's folders alone.</summary>
     public override void UpdateFolders(ScanSnapshot snapshot, IReadOnlyList<string> folders)
     {
+        if (Snapshot is not { } last || !AnyMapPictures(last).SetEquals(AnyMapPictures(snapshot)))
+        {
+            Refresh(snapshot);
+            return;
+        }
+
         base.UpdateFolders(snapshot, folders);
         OnPropertyChanged(nameof(PicturesLabel));
         OnPropertyChanged(nameof(HasPictures));
     }
+
+    private static HashSet<string> AnyMapPictures(ScanSnapshot snapshot) =>
+        [.. snapshot.CustomPictures.SelectMany(p => p.LibraryPaths.Select(path => $"{p.Hash} {path}"))];
 
     /// <summary>Spec 4's one header action. The page adds to the library and names no maps, which is what the
     /// None kind says (spec 7.1).</summary>
