@@ -1,6 +1,7 @@
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using BhMaps.App.Services;
+using BhMaps.App.ViewModels;
 using BhMaps.Core.Hashing;
 using BhMaps.Core.Imaging;
 using BhMaps.Core.LevelData;
@@ -95,8 +96,12 @@ public class BadFileTests
 
     [Theory]
     [InlineData(1, true, false)]
+    [InlineData(2, false, false)]
     [InlineData(3, false, false)]
+    [InlineData(4, true, false)]
+    [InlineData(5, true, true)]
     [InlineData(6, true, true)]
+    [InlineData(7, false, true)]
     [InlineData(8, false, true)]
     public void APhonePictureStandsUp(int orientation, bool redFirst, bool turned)
     {
@@ -145,6 +150,80 @@ public class BadFileTests
 
                 Assert.Empty(app.Dialogs.Errors);
                 Assert.Contains(app.Shell.Snapshot!.Packs, p => p.Name == "New");
+            });
+
+    /// <summary>The scan could not tell whose art the locked file is, so it does not go into Default as the game's own.
+    /// </summary>
+    [Fact]
+    public void ALockedGameFileIsNotTakenForTheGamesOwn() =>
+        AppHarness.Run(
+            app =>
+            {
+                SyntheticImage.SaveQuadrants(app.InGame("Grove", "a.png"), 20, 10);
+                SyntheticImage.SaveQuadrants(app.InPack("Default", "Grove", "a.png"), 20, 10);
+                SyntheticImage.SaveQuadrants(app.InPack("Mine", "Grove", "b.png"), 30, 10);
+            },
+            async app =>
+            {
+                var modded = app.InGame("Grove", "b.png");
+                File.Copy(app.InPack("Mine", "Grove", "b.png"), modded);
+                using (File.Open(modded, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    await app.Shell.RescanAsync();
+                }
+
+                // A try at copying it would have failed on the lock and said so.
+                Assert.Empty(app.Dialogs.Failures);
+                Assert.False(File.Exists(app.InPack("Default", "Grove", "b.png")));
+            });
+
+    [Fact]
+    public void ALockedFileDoesNotStopARefreshOfTheRest() =>
+        AppHarness.Run(
+            app =>
+            {
+                foreach (var name in new[] { "a.png", "b.png" })
+                {
+                    SyntheticImage.SaveQuadrants(app.InGame("Grove", name), 20, 10);
+                    SyntheticImage.SaveQuadrants(app.InPack("Mine", "Grove", name), 30, 10);
+                }
+            },
+            async app =>
+            {
+                var pack = app.Shell.Snapshot!.Packs.Single(p => p.Name == "Mine");
+                await app.Shell.Maps.ApplyPackToAsync(app.Shell.Snapshot.Catalog.Maps, pack);
+                SyntheticImage.SaveQuadrants(app.InPack("Mine", "Grove", "a.png"), 40, 10);
+                SyntheticImage.SaveQuadrants(app.InPack("Mine", "Grove", "b.png"), 40, 10);
+
+                using (File.Open(app.InPack("Mine", "Grove", "b.png"), FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    await app.Shell.RefreshGameCommand.ExecuteAsync(null);
+                }
+
+                Assert.Empty(app.Dialogs.Errors);
+                Assert.Equal(
+                    File.ReadAllBytes(app.InPack("Mine", "Grove", "a.png")), File.ReadAllBytes(app.InGame("Grove", "a.png")));
+            });
+
+    [Fact]
+    public void TheEditorsSourceRowShowsAPhonePictureUpright() =>
+        AppHarness.Run(
+            _ => { },
+            async app =>
+            {
+                var phone = Path.Combine(app.Root, "phone.jpg");
+                SaveTurned(phone, 80, 40, 6);
+                var editor = new BackgroundEditorViewModel(
+                    app.Services, app.Dialogs, [MapSlotChoice.AllMaps], [], new BackgroundEditorRequest(phone, null, null));
+
+                for (var i = 0; i < 200 && editor.SourceDetail.Length == 0; i++)
+                {
+                    await Task.Delay(20);
+                }
+
+                Assert.EndsWith("40 x 80", editor.SourceDetail);
+                var thumbnail = Assert.IsAssignableFrom<BitmapSource>(editor.SourceThumbnail);
+                Assert.True(thumbnail.PixelHeight > thumbnail.PixelWidth);
             });
 
     /// <summary>Steam still writing one of the four files: what was read is shown, but not kept for the next start.
