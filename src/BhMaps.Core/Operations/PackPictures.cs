@@ -2,6 +2,7 @@ using BhMaps.Core.Hashing;
 using BhMaps.Core.Maps;
 using BhMaps.Core.Model;
 using BhMaps.Core.Scanning;
+using BhMaps.Core.Storage;
 
 namespace BhMaps.Core.Operations;
 
@@ -96,7 +97,7 @@ public static class PackPictures
             try
             {
                 Directory.CreateDirectory(dir);
-                File.Copy(picture.SourcePath, to, overwrite: true);
+                FileOps.Copy(picture.SourcePath, to);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -112,7 +113,7 @@ public static class PackPictures
     public static void Copy(PackPicture picture, ThumbnailTarget target, string packName, string recordPath)
     {
         ThumbnailWriter.KeepOriginal(target);
-        File.Copy(picture.SourcePath, target.TargetPath, overwrite: true);
+        FileOps.Copy(picture.SourcePath, target.TargetPath);
         ThumbnailRecord.Note(recordPath, picture.MapFolder, packName, target.FileName, FileHasher.Hash(target.TargetPath));
     }
 }

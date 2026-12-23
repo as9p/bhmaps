@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using BhMaps.Core.Storage;
 
 namespace BhMaps.Core.Imaging;
 
@@ -128,6 +129,7 @@ public static class PlatformRecolor
             Directory.CreateDirectory(folder);
         }
 
+        FileOps.MakeWritable(destPng);
         using var output = File.Create(destPng);
         encoder.Save(output);
     }

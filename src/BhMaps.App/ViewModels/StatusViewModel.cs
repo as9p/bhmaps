@@ -81,7 +81,7 @@ public partial class StatusViewModel : ObservableObject
     /// has Cancel: an × beside them would be a button for something that was about to happen anyway.</summary>
     public bool CanDismiss => Kind == StatusKind.Error;
 
-    public bool CanUndo => Kind is StatusKind.Done or StatusKind.Cancelled && Undoable;
+    public bool CanUndo => Kind is StatusKind.Done or StatusKind.Cancelled or StatusKind.Error && Undoable;
 
     public bool CanRetry => Kind == StatusKind.Error && RetryAction is not null;
 
@@ -91,7 +91,10 @@ public partial class StatusViewModel : ObservableObject
 
     public void Undone(string text) => Set(StatusKind.Undone, text, undoable: false, retry: null);
 
-    public void Error(string text, Func<Task>? retry) => Set(StatusKind.Error, text, undoable: false, retry);
+    /// <summary>A failure. <paramref name="undoable"/> is for one that broke off part way, with a snapshot of what
+    /// was there before it.</summary>
+    public void Error(string text, Func<Task>? retry, bool undoable = false) =>
+        Set(StatusKind.Error, text, undoable, retry);
 
     public void Cancelled(string text, bool undoable) => Set(StatusKind.Cancelled, text, undoable, retry: null);
 

@@ -1,0 +1,157 @@
+using BhMaps.App.ViewModels;
+using BhMaps.Core.Tests.Helpers;
+
+namespace BhMaps.Core.Tests;
+
+/// <summary>What the strip's Undo is allowed to touch, and what it says after a write that broke off.</summary>
+public class UndoSafetyTests
+{
+    private static readonly string[] GroveA = [Path.Combine("Grove", "a.png")];
+
+    private static void Arrange(AppHarness app)
+    {
+        new FakeGameTree(app.Game).File("Grove", "a.png", "game").File("Wharf", "w.png", "game");
+        new FakeGameTree(app.InPack("Default")).File("Grove", "a.png", "game").File("Wharf", "w.png", "game");
+        new FakeGameTree(app.InPack("Mine")).File("Grove", "a.png", "mine");
+    }
+
+    private static Task<bool> Write(AppHarness app, string content) =>
+        app.Shell.RunGameWriteAsync(
+            "Applying",
+            GroveA,
+            (_, _) =>
+            {
+                File.WriteAllText(app.InGame("Grove", "a.png"), content);
+                return Task.CompletedTask;
+            },
+            "Applied.");
+
+    [Fact]
+    public void ChangingTheLibraryDropsTheUndoOfTheOldOne() =>
+        AppHarness.Run(Arrange, async app =>
+        {
+            await app.Shell.RunLibraryWriteAsync(
+                "Deleting",
+                [Path.Combine("packs", "Mine", "Grove", "a.png")],
+                (_, _) => Task.CompletedTask,
+                "Deleted.");
+            Assert.True(app.Shell.Status.CanUndo);
+            var other = Path.Combine(app.Root, "other");
+            new FakeGameTree(Path.Combine(other, "packs", "Mine")).File("Grove", "a.png", "of the other library");
+            app.Dialogs.Folder = other;
+
+            await app.Shell.SettingsPage.ChangeLibraryCommand.ExecuteAsync(null);
+            await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+            Assert.True(File.Exists(Path.Combine(other, "packs", "Mine", "Grove", "a.png")));
+            Assert.False(app.Shell.Status.CanUndo);
+        });
+
+    [Fact]
+    public void ChangingTheGameFolderDropsTheUndoOfTheOldOne() =>
+        AppHarness.Run(Arrange, async app =>
+        {
+            await Write(app, "applied");
+            var other = Path.Combine(app.Root, "other game", "mapArt");
+            new FakeGameTree(other).File("Grove", "a.png", "of the other game");
+            app.Dialogs.Folder = other;
+
+            await app.Shell.SettingsPage.ChangeGameCommand.ExecuteAsync(null);
+            await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+            Assert.Equal("of the other game", File.ReadAllText(Path.Combine(other, "Grove", "a.png")));
+        });
+
+    [Fact]
+    public void PickingTheSameLibraryKeepsTheUndo() =>
+        AppHarness.Run(Arrange, async app =>
+        {
+            await Write(app, "applied");
+            app.Dialogs.Folder = app.Library;
+
+            await app.Shell.SettingsPage.ChangeLibraryCommand.ExecuteAsync(null);
+
+            Assert.True(app.Shell.Status.CanUndo);
+        });
+
+    [Fact]
+    public void AWriteThatBreaksOffPartWayOffersUndoAndDoesNotSayNothingChanged() =>
+        AppHarness.Run(Arrange, async app =>
+        {
+            await app.Shell.RunGameWriteAsync(
+                "Applying",
+                GroveA,
+                (_, _) =>
+                {
+                    File.WriteAllText(app.InGame("Grove", "a.png"), "half");
+                    throw new InvalidOperationException("broke off");
+                },
+                "Applied.");
+
+            Assert.Equal(StatusKind.Error, app.Shell.Status.Kind);
+            Assert.DoesNotContain("Nothing changed", app.Shell.Status.Text);
+            Assert.True(app.Shell.Status.CanUndo);
+
+            await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+            Assert.Equal("game", File.ReadAllText(app.InGame("Grove", "a.png")));
+        });
+
+    [Fact]
+    public void RetryKeepsTheFilesAsTheyWereBeforeTheFirstTry() =>
+        AppHarness.Run(Arrange, async app =>
+        {
+            var tries = 0;
+            await app.Shell.RunGameWriteAsync(
+                "Applying",
+                GroveA,
+                (_, _) =>
+                {
+                    File.WriteAllText(app.InGame("Grove", "a.png"), "applied");
+                    return ++tries == 1 ? throw new InvalidOperationException("broke off") : Task.CompletedTask;
+                },
+                "Applied.");
+
+            await app.Shell.Status.RetryCommand.ExecuteAsync(null);
+            Assert.Equal(StatusKind.Done, app.Shell.Status.Kind);
+            await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+            Assert.Equal("game", File.ReadAllText(app.InGame("Grove", "a.png")));
+        });
+
+    [Fact]
+    public void ALibraryWriteThatBreaksOffPartWayOffersUndo() =>
+        AppHarness.Run(Arrange, async app =>
+        {
+            var file = app.InPack("Mine", "Grove", "a.png");
+            await app.Shell.RunLibraryWriteAsync(
+                "Deleting",
+                [Path.Combine("packs", "Mine", "Grove", "a.png")],
+                (_, _) =>
+                {
+                    File.Delete(file);
+                    throw new IOException("in use");
+                },
+                "Deleted.");
+
+            Assert.True(app.Shell.Status.CanUndo);
+            await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+            Assert.Equal("mine", File.ReadAllText(file));
+        });
+
+    [Fact]
+    public void AnApplyStillRescansWhenTheSettingsFileIsInUse() =>
+        AppHarness.Run(Arrange, async app =>
+        {
+            using (File.Open(app.Services.SettingsPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var before = app.Shell.Snapshot;
+
+                await app.Shell.RunGameWriteAsync(
+                    "Applying", GroveA, (_, _) => Task.CompletedTask, "Applied.", packName: "Default");
+
+                Assert.NotSame(before, app.Shell.Snapshot);
+            }
+        });
+}

@@ -1,5 +1,6 @@
 using BhMaps.Core.Model;
 using BhMaps.Core.Scanning;
+using BhMaps.Core.Storage;
 
 namespace BhMaps.Core.Operations;
 
@@ -45,7 +46,7 @@ public static class PackDeleter
 
         try
         {
-            Directory.Delete(target, recursive: true);
+            FileOps.DeleteFolder(target);
             return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -73,7 +74,7 @@ public static class PackDeleter
 
         try
         {
-            Directory.Delete(target, recursive: true);
+            FileOps.DeleteFolder(target);
             return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

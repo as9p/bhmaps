@@ -19,6 +19,7 @@ public static class AtomicFile
         try
         {
             writeTemp(temp);
+            FileOps.MakeWritable(full);
             File.Move(temp, full, overwrite: true);
         }
         finally

@@ -6,6 +6,7 @@ using BhMaps.Core.Model;
 using BhMaps.Core.Operations;
 using BhMaps.Core.Packs;
 using BhMaps.Core.Scanning;
+using BhMaps.Core.Storage;
 using CommunityToolkit.Mvvm.Input;
 
 namespace BhMaps.App.ViewModels;
@@ -260,7 +261,7 @@ public sealed partial class CustomPictureTileViewModel : PictureTileViewModel
 
             try
             {
-                File.Delete(path);
+                FileOps.Delete(path);
                 removed.Add(path);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

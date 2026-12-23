@@ -412,6 +412,12 @@ public partial class SettingsPageViewModel : PageViewModel
             return;
         }
 
+        if (Shell.IsBusy)
+        {
+            GameError = StillWorking;
+            return;
+        }
+
         var path = Normalize(picked);
         if (!SettingsStore.ValidateGamePath(path, out var error))
         {
@@ -420,9 +426,15 @@ public partial class SettingsPageViewModel : PageViewModel
         }
 
         GameError = "";
+        var before = Services.GamePath;
         if (!Save(Services.Settings with { GamePath = path }))
         {
             return;
+        }
+
+        if (!SameFolder(before, Services.GamePath))
+        {
+            Shell.ForgetUndo();
         }
 
         // The level data belongs to the install, so a new game folder needs the same re-read Refresh now does,
@@ -439,6 +451,12 @@ public partial class SettingsPageViewModel : PageViewModel
             return;
         }
 
+        if (Shell.IsBusy)
+        {
+            LibraryError = StillWorking;
+            return;
+        }
+
         var path = Normalize(picked);
         if (!SettingsStore.ValidateLibraryPath(path, out var error))
         {
@@ -447,9 +465,15 @@ public partial class SettingsPageViewModel : PageViewModel
         }
 
         LibraryError = "";
+        var before = Services.LibraryPath;
         if (!Save(Services.Settings with { LibraryPath = path }))
         {
             return;
+        }
+
+        if (!SameFolder(before, Services.LibraryPath))
+        {
+            Shell.ForgetUndo();
         }
 
         await Shell.RescanAsync();
@@ -501,6 +525,12 @@ public partial class SettingsPageViewModel : PageViewModel
             return false;
         }
     }
+
+    /// <summary>Under a folder row when the folder was picked while a write into the old one was still running.</summary>
+    private const string StillWorking = "BhMaps is still working. Try again in a moment.";
+
+    private static bool SameFolder(string a, string b) =>
+        Path.TrimEndingDirectorySeparator(a).Equals(Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Explorer's "Copy as path" wraps the path in quotes; strip one surrounding pair so it still resolves.</summary>
     private static string Normalize(string path)

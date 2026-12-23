@@ -1,5 +1,6 @@
 using BhMaps.Core.Model;
 using BhMaps.Core.Packs;
+using BhMaps.Core.Storage;
 
 namespace BhMaps.Core.Operations;
 
@@ -33,7 +34,7 @@ public static class PackExporter
             try
             {
                 Directory.CreateDirectory(destination);
-                File.Copy(source, target, overwrite: true);
+                FileOps.Copy(source, target);
                 copied++;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
