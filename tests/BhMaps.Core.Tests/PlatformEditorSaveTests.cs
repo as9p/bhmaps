@@ -1,0 +1,222 @@
+using BhMaps.App.ViewModels;
+using BhMaps.Core.Imaging;
+using BhMaps.Core.LevelData;
+using BhMaps.Core.Maps;
+using BhMaps.Core.Operations;
+using BhMaps.Core.Packs;
+using BhMaps.Core.Tests.Helpers;
+
+namespace BhMaps.Core.Tests;
+
+/// <summary>Opening a pack's platforms in the editor and saving them again must leave the art as it was: a save
+/// writes over the pack's files, so whatever the editor failed to load is gone.</summary>
+public class PlatformEditorSaveTests
+{
+    private static readonly string A = Path.Combine("Grove", "a.png");
+
+    private static readonly string B = Path.Combine("Grove", "b.png");
+
+    /// <summary>Grove with two pieces side by side.</summary>
+    private static MapEntry Grove()
+    {
+        var level = new LevelDesc(
+            "Grove",
+            "Grove",
+            new CameraBounds(0, 0, 100, 50),
+            [new LevelBackground("BG_Grove.jpg", null, null)],
+            [new PlatformNode(0, 0, 1, 1, 1, 0, null, [new LevelAsset("a.png", 0, 0, 20, 10), new LevelAsset("b.png", 50, 0, 20, 10)], [])]);
+        return new MapEntry("Grove", "Grove", level, [level], [], ["BG_Grove.jpg"], [A, B]);
+    }
+
+    private static void Png(string path, byte red, byte green, byte blue) =>
+        SyntheticImage.SavePng(path, 20, 10, (_, _) => (red, green, blue, 255));
+
+    /// <summary>Grey pieces in the game and the Default pack, green ones in the pack Mine.</summary>
+    private static void Arrange(AppHarness app)
+    {
+        foreach (var piece in new[] { A, B })
+        {
+            Png(app.InGame(piece), 128, 128, 128);
+            Png(app.InPack("Default", piece), 128, 128, 128);
+            Png(app.InPack("Mine", piece), 0, 200, 0);
+        }
+    }
+
+    private static string Picture(AppHarness app, string name, byte red, byte green, byte blue)
+    {
+        var path = Path.Combine(app.Root, name);
+        Png(path, red, green, blue);
+        return path;
+    }
+
+    private static void Remember(AppHarness app, PlatformPieceEntry a, PlatformPieceEntry b)
+    {
+        var record = new PlatformEditRecord();
+        record.SetMap("Grove", DateTimeOffset.UnixEpoch, new Dictionary<string, PlatformPieceEntry> { [A] = a, [B] = b });
+        record.Save(app.InPack("Mine"));
+    }
+
+    private static PlatformEditorViewModel Open(AppHarness app)
+    {
+        var snapshot = app.Shell.Snapshot!;
+        return new PlatformEditorViewModel(
+            app.Services,
+            app.Dialogs,
+            snapshot.Packs,
+            snapshot.MapStatuses,
+            new PlatformEditorRequest([Grove()], snapshot.Packs.Single(p => p.Name == "Mine")));
+    }
+
+    private static async Task OpenAndSave(AppHarness app, Action<PlatformEditorViewModel>? change = null)
+    {
+        var editor = Open(app);
+        change?.Invoke(editor);
+        await editor.SaveOnlyCommand.ExecuteAsync(null);
+        Assert.Empty(app.Dialogs.Errors);
+        Assert.NotNull(editor.Saved);
+        editor.Cleanup();
+    }
+
+    private static (byte R, byte G, byte B) Colour(AppHarness app, string piece) =>
+        SyntheticImage.PixelAt(SyntheticImage.DecodePng(app.InPack("Mine", piece)), 10, 5);
+
+    [Fact]
+    public void SavingAPacksOwnArtTwiceKeepsIt() =>
+        AppHarness.Run(Arrange, async app =>
+        {
+            await OpenAndSave(app);
+            Assert.Equal((0, 200, 0), Colour(app, A));
+
+            await OpenAndSave(app);
+
+            Assert.Equal((0, 200, 0), Colour(app, A));
+        });
+
+    [Fact]
+    public void SavingAPacksOwnArtWithAChangeKeepsTheChangeAndTheArt() =>
+        AppHarness.Run(Arrange, async app =>
+        {
+            await OpenAndSave(app, editor => editor.Pieces[0].Darken = 50);
+            var once = Colour(app, A);
+            Assert.InRange(once.G, 60, 140);
+
+            await OpenAndSave(app);
+
+            Assert.Equal(once, Colour(app, A));
+        });
+
+    [Fact]
+    public void AnUntouchedPieceStillReopensWithItsValues() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                File.Copy(app.InGame(A), app.InPack("Mine", A), overwrite: true);
+            },
+            async app =>
+            {
+                await OpenAndSave(app, editor => editor.Pieces[0].Darken = 50);
+
+                var editor = Open(app);
+
+                Assert.Equal(50, editor.Pieces[0].Darken);
+                Assert.Equal(app.InPack("Default", A), editor.Pieces[0].OriginalPath);
+                editor.Cleanup();
+            });
+
+    /// <summary>What 3.11.3 and before wrote down for a pack's own art: Own with every value at rest.</summary>
+    [Fact]
+    public void ARecordFromAnOlderVersionOpensOnThePacksArt() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                var entry = new PlatformPieceEntry { Art = PlatformArt.Own, Hash = Hashing.FileHasher.Hash(app.InPack("Mine", A)) };
+                Remember(app, entry, entry);
+            },
+            async app =>
+            {
+                await OpenAndSave(app);
+
+                Assert.Equal((0, 200, 0), Colour(app, A));
+            });
+
+    [Fact]
+    public void APieceWhosePictureIsGoneKeepsItsSavedFile() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                var entry = new PlatformPieceEntry { Art = PlatformArt.EachPiece, Picture = Path.Combine(app.Root, "gone.png") };
+                Remember(app, entry, entry);
+            },
+            async app =>
+            {
+                await OpenAndSave(app);
+                await OpenAndSave(app);
+
+                Assert.Equal((0, 200, 0), Colour(app, A));
+            });
+
+    [Theory]
+    [InlineData(PlatformArt.EachPiece)]
+    [InlineData(PlatformArt.Across)]
+    public void OneUnreadablePictureCostsNoPieceItsArt(PlatformArt art) =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                var broken = Path.Combine(app.Root, "broken.png");
+                File.WriteAllText(broken, "not a picture");
+                Remember(
+                    app,
+                    new PlatformPieceEntry { Art = art, Picture = broken, Darken = 50 },
+                    new PlatformPieceEntry { Art = art, Picture = Picture(app, "red.png", 200, 0, 0) });
+            },
+            async app =>
+            {
+                await OpenAndSave(app);
+
+                Assert.Equal((0, 200, 0), Colour(app, A));
+                Assert.Equal((200, 0, 0), Colour(app, B));
+            });
+
+    [Fact]
+    public void SavingAtOnceWaitsForTheRememberedPictures() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                var entry = new PlatformPieceEntry { Art = PlatformArt.EachPiece, Picture = Picture(app, "red.png", 200, 0, 0) };
+                Remember(app, entry, entry);
+            },
+            async app =>
+            {
+                await OpenAndSave(app);
+
+                Assert.Equal((200, 0, 0), Colour(app, A));
+                Assert.Equal((200, 0, 0), Colour(app, B));
+            });
+
+    [Fact]
+    public void EachPieceKeepsTheFitItWasCutWith() =>
+        AppHarness.Run(
+            app =>
+            {
+                Arrange(app);
+                var picture = Picture(app, "red.png", 200, 0, 0);
+                Remember(
+                    app,
+                    new PlatformPieceEntry { Art = PlatformArt.EachPiece, Picture = picture, Fit = PictureFit.Fill, PanX = 0.2, PanY = 0.3, Zoom = 2 },
+                    new PlatformPieceEntry { Art = PlatformArt.EachPiece, Picture = picture, Fit = PictureFit.Fit, PanX = 0.5, PanY = 0.5, Zoom = 1 });
+            },
+            async app =>
+            {
+                await OpenAndSave(app);
+
+                var record = PlatformEditRecord.Load(app.InPack("Mine"));
+                var (a, b) = (record.Entry("Grove", A)!, record.Entry("Grove", B)!);
+                Assert.Equal((PictureFit.Fill, 0.2, 0.3, 2.0), (a.Fit, a.PanX, a.PanY, a.Zoom));
+                Assert.Equal((PictureFit.Fit, 0.5, 0.5, 1.0), (b.Fit, b.PanX, b.PanY, b.Zoom));
+            });
+}

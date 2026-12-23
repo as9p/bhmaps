@@ -930,13 +930,22 @@ public partial class PlatformEditorViewModel : ObservableObject
             return null;
         }
 
+        // A piece saved as its own art with nothing changed is the pack's file as it stands. The untouched art is
+        // not always the same picture: 3.11.3 and before wrote this for a pack's own art too, and starting from
+        // the Default pack's file would put that over it at the next save.
+        if (entry is { Art: PlatformArt.Own } && IsNeutral(entry)
+            && set.SourcePack is { } holder && Path.Combine(holder.FullPath, relativePath) is var kept && File.Exists(kept))
+        {
+            original = kept;
+            note = "";
+        }
+
         // Part B replaces this branch: one picture cut across every piece is spanned, not repeated.
         var picture = entry.Art is PlatformArt.EachPiece or PlatformArt.Across ? entry.Picture : null;
         if (picture is { Length: > 0 } && !File.Exists(picture))
         {
             // The picture is gone, so there is nothing to fit: the row shows what the pack holds, as saved.
-            var saved = set.SourcePack is { } pack ? Path.Combine(pack.FullPath, relativePath) : original;
-            return new PlatformPieceViewModel(relativePath, File.Exists(saved) ? saved : original, ticked)
+            return new PlatformPieceViewModel(relativePath, SavedFile(set, relativePath) ?? original, ticked)
             {
                 LoadedFromRecord = true,
                 Note = $"{Path.GetFileName(picture)}, missing. Showing the saved file.",
@@ -957,6 +966,27 @@ public partial class PlatformEditorViewModel : ObservableObject
         set.RecordRows.Add((row, entry));
         return row;
     }
+
+    private static bool IsNeutral(PlatformPieceEntry entry) =>
+        (entry.Opacity ?? PlatformPieceViewModel.DefaultOpacity) == PlatformPieceViewModel.DefaultOpacity
+        && (entry.Hue ?? PlatformPieceViewModel.DefaultHue) == PlatformPieceViewModel.DefaultHue
+        && (entry.Saturation ?? 0) == 0
+        && (entry.Contrast ?? 0) == 0
+        && (entry.Darken ?? 0) == 0
+        && (entry.Blur ?? 0) == 0;
+
+    /// <summary>The file the pack the values came from holds for the piece, or null when it holds none.</summary>
+    private static string? SavedFile(MapSet set, string relativePath) =>
+        set.SourcePack is { } pack && Path.Combine(pack.FullPath, relativePath) is var saved && File.Exists(saved)
+            ? saved
+            : null;
+
+    /// <summary>A row whose picture could not be read shows the file the pack holds instead of its untouched art,
+    /// so a save leaves the pack's file as it is rather than writing over it.</summary>
+    private static void ShowSavedFile(MapSet set, PlatformPieceViewModel row, string picture) =>
+        row.ShowSaved(
+            SavedFile(set, row.RelativePath) ?? row.OriginalPath,
+            $"{Path.GetFileName(picture)}, unreadable. Showing the saved file.");
 
     /// <summary>Spec 9: one map's side of the editor, built the way Part A built the only map there was. The pack
     /// the values come from is the one the editor was opened with, and otherwise the pack this map's own files
@@ -1013,50 +1043,58 @@ public partial class PlatformEditorViewModel : ObservableObject
 
         var packRoot = set.SourcePack?.FullPath;
         var rows = set.RecordRows.Select(r => (r.Row, r.Entry, HasNote: r.Row.Note.Length > 0)).ToList();
-        var reading = "";
-        List<(PlatformPieceViewModel Row, BitmapSource? Fitted, string Picture, string Note)> loaded;
-        try
+        List<(PlatformPieceViewModel Row, BitmapSource? Fitted, string Picture, string Note, PieceCut? Cut, bool Failed)> loaded;
+        loaded = await Task.Run(() =>
         {
-            loaded = await Task.Run(() =>
+            var results = new List<(PlatformPieceViewModel, BitmapSource?, string, string, PieceCut?, bool)>();
+            foreach (var (row, entry, hasNote) in rows)
             {
-                var results = new List<(PlatformPieceViewModel, BitmapSource?, string, string)>();
-                foreach (var (row, entry, hasNote) in rows)
+                // One at a time: a picture that cannot be read costs its own piece and not the rest of the map.
+                var reading = entry.Picture ?? "";
+                try
                 {
                     // An Across row is not fitted here: its picture is laid over the whole stage once, which the
                     // cut below does for all of them together (spec 6.2).
                     var picture = entry.Art == PlatformArt.EachPiece ? entry.Picture : null;
                     BitmapSource? fitted = null;
+                    PieceCut? cut = null;
                     if (picture is { Length: > 0 } && File.Exists(picture))
                     {
-                        reading = Path.GetFileName(picture);
+                        cut = CutOf(entry);
                         // The saved fit mode, not always Fill: a Fit or Center piece reopens as saved (3.2 F1).
                         fitted = PieceFitter.Fit(
                             BackgroundFitter.LoadSource(picture),
                             BackgroundFitter.LoadSource(row.OriginalPath),
                             PictureFits.Options(
-                                entry.Fit ?? PictureFit.Fill,
-                                entry.PanX ?? 0.5,
-                                entry.PanY ?? 0.5,
-                                zoom: PanZoom.ClampZoom(entry.Zoom ?? PanZoom.MinZoom)));
+                                cut.Fit,
+                                cut.PanX,
+                                cut.PanY,
+                                zoom: cut.Zoom));
                     }
 
-                    results.Add((row, fitted, picture ?? "", ChangedOutsideNote(row, entry, packRoot, hasNote)));
+                    results.Add((row, fitted, picture ?? "", ChangedOutsideNote(row, entry, packRoot, hasNote), cut, false));
                 }
+                catch (Exception ex) when (ex is NotSupportedException or FileFormatException or IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    results.Add((row, null, reading, "", null, true));
+                }
+            }
 
-                return results;
-            });
-        }
-        catch (Exception ex) when (ex is NotSupportedException or FileFormatException or IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            ImageError = $"Could not read {reading}. The pieces are showing their own art.";
-            return;
-        }
+            return results;
+        });
 
-        foreach (var (row, fitted, picture, note) in loaded)
+        foreach (var (row, fitted, picture, note, cut, failed) in loaded)
         {
+            if (failed)
+            {
+                ShowSavedFile(set, row, picture);
+                ImageError = UnreadableText(picture);
+                continue;
+            }
+
             if (fitted is not null)
             {
-                row.SetReplacement(fitted, Path.GetFileName(picture), picture);
+                row.SetReplacement(fitted, Path.GetFileName(picture), picture, across: false, cut);
                 row.Thumbnail = ThumbnailOf(fitted);
             }
 
@@ -1066,6 +1104,16 @@ public partial class PlatformEditorViewModel : ObservableObject
             }
         }
     }
+
+    private static string UnreadableText(string picture) =>
+        $"Could not read {Path.GetFileName(picture)}. The pieces made from it are showing the saved file.";
+
+    /// <summary>The fit an entry was saved with, with what older records leave out filled in.</summary>
+    private static PieceCut CutOf(PlatformPieceEntry entry) => new(
+        entry.Fit ?? PictureFit.Fill,
+        Math.Clamp(entry.PanX ?? 0.5, 0, 1),
+        Math.Clamp(entry.PanY ?? 0.5, 0, 1),
+        PanZoom.ClampZoom(entry.Zoom ?? PanZoom.MinZoom));
 
     /// <summary>Spec 5.2 and 6.2: the record's Across rows are one picture laid across the platforms with the pan
     /// it was saved with, so the picture, the pan and the switch go on together and one cut covers all of them.
@@ -1109,24 +1157,40 @@ public partial class PlatformEditorViewModel : ObservableObject
         Zoom = PanZoom.ClampZoom(entry.Zoom ?? PanZoom.MinZoom);
         _restoringFit = false;
 
-        if (!await LoadPictureAsync(entry.Picture!))
-        {
-            return;
-        }
-
-        // A map that saved a different picture keeps the one it saved: what is cut again here is what the record
-        // says, map by map, not the first map's picture laid over the rest of the set.
+        // A map that saved a different picture keeps the one it saved, and a row that was cut with another fit
+        // keeps that: what is cut again here is what the record says, row by row, not the first row's picture
+        // laid over the rest of the set.
+        var unreadable = "";
         foreach (var group in spanning.GroupBy(r => r.Entry.Picture!, StringComparer.OrdinalIgnoreCase))
         {
-            var rows = group.Select(r => r.Row).ToList();
-            if (group.Key.Equals(entry.Picture, StringComparison.OrdinalIgnoreCase))
+            var isFirst = group.Key.Equals(entry.Picture, StringComparison.OrdinalIgnoreCase);
+            var picture = !isFirst ? await LoadSourceAsync(group.Key)
+                : await LoadPictureAsync(group.Key) ? LoadedPicture
+                : null;
+            if (picture is null)
             {
-                await CutAsync(WorkFor(rows), LoadedPicture!, group.Key);
+                unreadable = group.Key;
+                foreach (var set in _sets)
+                {
+                    foreach (var (row, _) in set.RecordRows.Where(r => group.Any(g => g.Row == r.Row)))
+                    {
+                        ShowSavedFile(set, row, group.Key);
+                    }
+                }
+
+                continue;
             }
-            else if (await LoadSourceAsync(group.Key) is { } picture)
+
+            foreach (var cut in group.GroupBy(r => CutOf(r.Entry)))
             {
-                await CutAsync(WorkFor(rows), picture, group.Key);
+                await CutAsync(WorkFor([.. cut.Select(r => r.Row)]), picture, group.Key, cut.Key, across: true);
             }
+        }
+
+        if (unreadable.Length > 0)
+        {
+            // Said last, because a cut that works clears the line.
+            ImageError = UnreadableText(unreadable);
         }
     }
 
@@ -1427,15 +1491,21 @@ public partial class PlatformEditorViewModel : ObservableObject
     /// <summary>Spec 9: the cut itself, over each map's own box and each map's own placements, so one picture
     /// laid across a set of maps is laid across every one of their stages rather than the first one's.</summary>
     private async Task CutAsync(
-        List<(MapSet Set, List<PlatformPieceViewModel> Rows)> work, BitmapSource picture, string path)
+        List<(MapSet Set, List<PlatformPieceViewModel> Rows)> work,
+        BitmapSource picture,
+        string path,
+        PieceCut? saved = null,
+        bool? across = null)
     {
         if (work.Count == 0)
         {
             return;
         }
 
-        var across = FitAcross;
-        var pan = PictureFits.Options(Fit, PanX, PanY, zoom: Zoom);
+        // Read once here: the sliders can move while the cut runs, and the row must remember what it was cut with.
+        var spans = across ?? FitAcross;
+        var values = saved ?? new PieceCut(Fit, PanX, PanY, Zoom);
+        var pan = PictureFits.Options(values.Fit, values.PanX, values.PanY, zoom: values.Zoom);
 
         // 3.10: on each piece the pan and zoom apply inside each piece's own box, as they do across the stage.
         var options = pan;
@@ -1455,7 +1525,7 @@ public partial class PlatformEditorViewModel : ObservableObject
 
                         // Fit and Center show the piece's original art where the picture does not reach (3.2 F1).
                         var original = row.WorkingCopyPath is null ? piece : BackgroundFitter.LoadSource(row.OriginalPath);
-                        if (!across || box is not { } stage)
+                        if (!spans || box is not { } stage)
                         {
                             results.Add((row, PieceFitter.Fit(picture, piece, options, original), false, ""));
                             continue;
@@ -1494,7 +1564,7 @@ public partial class PlatformEditorViewModel : ObservableObject
         var name = Path.GetFileName(path);
         foreach (var (row, fitted, rowAcross, note) in cut)
         {
-            row.SetReplacement(fitted, name, path, rowAcross);
+            row.SetReplacement(fitted, name, path, rowAcross, values);
             row.Thumbnail = ThumbnailOf(fitted);
             SetFitNote(row, note);
         }
@@ -2119,6 +2189,10 @@ public partial class PlatformEditorViewModel : ObservableObject
         IsSaving = true;
         try
         {
+            // The pictures the record names may still be loading, and a row without its picture would be written
+            // as its own art over the file the pack holds.
+            await _recordArt;
+
             // One record for the run: every map of the set goes into the one pack, and it is written after each
             // map so a cancelled run leaves the record saying exactly what is in the pack.
             var record = await Task.Run(() => PlatformEditRecord.Load(packRoot));
@@ -2143,6 +2217,8 @@ public partial class PlatformEditorViewModel : ObservableObject
                 var openLevel = set.Map.BaseLevel.LevelName;
                 await Task.Run(() =>
                 {
+                    // Asked before the first write, because a row's own art may be the very file written over.
+                    var ownArt = rows.Where(IsPacksOwnArt).ToHashSet();
                     var masks = PlatformPieceViewModel.SeamMasks(rows, model, out var missing, out _, openLevel);
                     SeamFixSkipped |= missing;
                     foreach (var row in rows)
@@ -2155,7 +2231,7 @@ public partial class PlatformEditorViewModel : ObservableObject
                         row.CopyOrWriteResult(Path.Combine(packRoot, row.RelativePath), masks.GetValueOrDefault(row.RelativePath));
                     }
 
-                    record.SetMap(folder, DateTimeOffset.Now, EntriesFor(rows, packRoot, panX, panY, fit, zoom));
+                    record.SetMap(folder, DateTimeOffset.Now, EntriesFor(rows, packRoot, panX, panY, fit, zoom, ownArt));
                     record.Save(packRoot);
                 });
                 written.Add(set.Map);
@@ -2184,18 +2260,42 @@ public partial class PlatformEditorViewModel : ObservableObject
         CloseRequested?.Invoke(true);
     }
 
+    /// <summary>Whether the row starts from art that is not the untouched art its values would be read back over:
+    /// a pack's own piece. Its values cannot be written down apart from the file, or the next open would lay them
+    /// on the Default pack's piece and the next save would put that over the pack's own. A piece faded to nothing
+    /// is the same file whatever it was made from, so that one keeps its value.</summary>
+    private bool IsPacksOwnArt(PlatformPieceViewModel row)
+    {
+        if (row.ArtKind != PlatformArt.Own || row.Opacity == 0)
+        {
+            return false;
+        }
+
+        var untouched = Path.Combine(PackScanner.PacksRoot(_services.LibraryPath), DefaultPack.Name, row.RelativePath);
+        if (!File.Exists(untouched))
+        {
+            untouched = Path.Combine(_services.GamePath, row.RelativePath);
+        }
+
+        return File.Exists(untouched)
+            && !Path.GetFullPath(untouched).Equals(Path.GetFullPath(row.OriginalPath), StringComparison.OrdinalIgnoreCase)
+            && !FileHasher.Hash(untouched).Equals(FileHasher.Hash(row.OriginalPath), StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Whether a destination folder already holds work of the pack's own, which is what the Replace
     /// question is about: a working copy this editor put there is not the pack's own work.</summary>
     private bool HasOwnFiles(string folder) =>
         Directory.Exists(folder) && Directory.EnumerateFiles(folder).Any(f => !IsWorkingCopy(f));
 
     /// <summary>Builds the record entry set for the rows just written into packRoot (hash from the written file).
-    /// A row whose file is not there was not written, so the record says nothing about it. The pan belongs to the
-    /// editor rather than to a row, so an Across row writes down the one the picture was laid with (spec 6.2).</summary>
+    /// A row whose file is not there was not written, so the record says nothing about it. A row writes down the fit
+    /// and the pan it was cut with, and the editor's only when it has none (spec 6.2). The rows in
+    /// <paramref name="ownArt"/> are written as finished files, with no values to lay over other art.</summary>
     internal static Dictionary<string, PlatformPieceEntry> EntriesFor(
         IReadOnlyList<PlatformPieceViewModel> rows, string packRoot, double panX, double panY,
         PictureFit fit = PictureFit.Fill,
-        double zoom = PanZoom.MinZoom)
+        double zoom = PanZoom.MinZoom,
+        IReadOnlySet<PlatformPieceViewModel>? ownArt = null)
     {
         var entries = new Dictionary<string, PlatformPieceEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
@@ -2206,7 +2306,8 @@ public partial class PlatformEditorViewModel : ObservableObject
                 continue;
             }
 
-            var entry = new PlatformPieceEntry { Art = row.ArtKind, Hash = FileHasher.Hash(written) };
+            var art = ownArt?.Contains(row) == true ? PlatformArt.WorkingCopy : row.ArtKind;
+            var entry = new PlatformPieceEntry { Art = art, Hash = FileHasher.Hash(written) };
             if (entry.Art != PlatformArt.WorkingCopy)
             {
                 entry.Opacity = row.Opacity;
@@ -2219,10 +2320,10 @@ public partial class PlatformEditorViewModel : ObservableObject
                 {
                     // 3.10: the pan and zoom apply on each piece as well as across the platforms.
                     entry.Picture = row.ReplacementPath;
-                    entry.Fit = fit;
-                    entry.PanX = panX;
-                    entry.PanY = panY;
-                    entry.Zoom = zoom;
+                    entry.Fit = row.Cut?.Fit ?? fit;
+                    entry.PanX = row.Cut?.PanX ?? panX;
+                    entry.PanY = row.Cut?.PanY ?? panY;
+                    entry.Zoom = row.Cut?.Zoom ?? zoom;
                 }
             }
 

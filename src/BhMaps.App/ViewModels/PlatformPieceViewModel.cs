@@ -2,6 +2,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using BhMaps.Core.Imaging;
 using BhMaps.Core.LevelData;
+using BhMaps.Core.Operations;
 using BhMaps.Core.Packs;
 using BhMaps.Core.Storage;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -20,6 +21,9 @@ public enum PieceArt
     /// <summary>A file in a pack's set folder that another program may be editing.</summary>
     WorkingCopy,
 }
+
+/// <summary>How a row's picture was fitted when it was cut, which is what the record writes down for it.</summary>
+public sealed record PieceCut(PictureFit Fit, double PanX, double PanY, double Zoom);
 
 /// <summary>One piece of the map's set inside the editor: its own Opacity and Hue, whether it is ticked, and
 /// the source its result is made from (spec 3). The row never writes anything; the editor asks it for its
@@ -119,6 +123,10 @@ public partial class PlatformPieceViewModel : ObservableObject
     /// fitted to this piece on its own (spec 6.2).</summary>
     public bool Across { get; private set; }
 
+    /// <summary>How the replacement was fitted, or null when nobody said. The editor's own sliders move on after
+    /// a row is cut, so the row keeps the ones it was cut with.</summary>
+    public PieceCut? Cut { get; private set; }
+
     public string? WorkingCopyPath { get; private set; }
 
     public string? WorkingCopyPack { get; private set; }
@@ -169,8 +177,10 @@ public partial class PlatformPieceViewModel : ObservableObject
 
     /// <summary>The picture this row is showing now, and whether it was cut from the picture laid across the
     /// platforms, which is what the record writes down (spec 6.2).</summary>
-    public void SetReplacement(BitmapSource fitted, string pickedFileName, string sourcePath, bool across)
+    public void SetReplacement(
+        BitmapSource fitted, string pickedFileName, string sourcePath, bool across, PieceCut? cut = null)
     {
+        Cut = cut;
         Replacement = fitted;
         ReplacementName = pickedFileName;
         ReplacementPath = sourcePath;
@@ -201,6 +211,16 @@ public partial class PlatformPieceViewModel : ObservableObject
         LoadedFromRecord = false;
         (Width, Height) = Measure(path);
         Raise();
+    }
+
+    /// <summary>The picture this row was made from cannot be read, so the row is the file the pack holds, with
+    /// the values at rest because they are already in it.</summary>
+    internal void ShowSaved(string path, string note)
+    {
+        OriginalPath = path;
+        ResetValues();
+        ResetArt();
+        Note = note;
     }
 
     /// <summary>Back to the piece's own art. Values are not touched (spec 4).</summary>
