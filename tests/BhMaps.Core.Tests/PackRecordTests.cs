@@ -297,6 +297,22 @@ public class PackRecordTests
             Assert.Equal("platform", File.ReadAllText(file));
         });
 
+    /// <summary>Nothing asks about the art here, because the target only has platforms; its picture still goes.</summary>
+    [Fact]
+    public void UndoOfACopyThatReplacedAMapSelectPicturePutsItBack() =>
+        AppHarness.Run(app => TwoPacks(app, targetHasIt: false), async app =>
+        {
+            Picture(app.InPack("From"), "Grove.jpg", "from");
+            var to = Picture(app.InPack("To"), "Grove.jpg", "to");
+            var tile = GroveTile(app);
+
+            await app.Shell.PackDetail.PasteIntoAsync(Named(app, "From"), tile, cut: false, Named(app, "To"));
+            Assert.Equal("from", File.ReadAllText(to));
+            await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+            Assert.Equal("to", File.ReadAllText(to));
+        });
+
     [Fact]
     public void UndoOfAMovePutsTheMapSelectPicturesBack() =>
         AppHarness.Run(app => TwoPacks(app, targetHasIt: true), async app =>

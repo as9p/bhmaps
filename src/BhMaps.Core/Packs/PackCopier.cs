@@ -112,6 +112,10 @@ public static class PackCopier
                     .Distinct(StringComparer.OrdinalIgnoreCase),
             ];
 
+    /// <summary>True when a copy of the map writes over a map-select picture the target has.</summary>
+    public static bool OverwritesPicture(Pack source, Pack target, MapEntry map, MapCatalog catalog) =>
+        PackPictures.CopyTargets(source, target, WholeMap(map, catalog), catalog.Maps).Any(File.Exists);
+
     /// <summary>Every library-relative path RemoveMap may change in the pack.</summary>
     public static IReadOnlyList<string> TouchedByRemove(Pack pack, MapEntry map, MapCatalog catalog) =>
         pack.IsDiscovered

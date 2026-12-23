@@ -374,7 +374,11 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
             return;
         }
 
-        var result = await RunPasteAsync(source, target, tile, catalog, cut, replace, name, undoPaths);
+        // A map-select picture the target has for a map it has no such art for is replaced without a question,
+        // so it is held for Undo like everything else that overwrites.
+        var overwrites = replace || (tile.Map is { } copied
+            && PackCopier.OverwritesPicture(source, target, copied, catalog));
+        var result = await RunPasteAsync(source, target, tile, catalog, cut, replace, name, cut || overwrites ? undoPaths : null);
         if (result is not null)
         {
             Shell.Dialogs.ShowFailures("Some files could not be copied", result.Failures);
@@ -391,7 +395,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
         bool cut,
         bool replace,
         string name,
-        IReadOnlyList<string> undoPaths)
+        IReadOnlyList<string>? undoPaths)
     {
         PackCopyResult? result = null;
         var verb = cut ? "Moving" : "Copying";
@@ -414,7 +418,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
             },
             ct);
 
-        if (cut || replace)
+        if (undoPaths is not null)
         {
             await Shell.RunLibraryWriteAsync($"{verb} {name}", undoPaths, Work, done);
             return result;
