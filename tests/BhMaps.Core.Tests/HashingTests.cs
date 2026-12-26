@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BhMaps.Core.Hashing;
+using BhMaps.Core.Model;
 using BhMaps.Core.Storage;
 using BhMaps.Core.Tests.Helpers;
 
@@ -105,6 +106,66 @@ public class HashingTests
         Assert.Equal(1, cache.Count);
         Assert.Equal(1, HashCache.Load(cachePath).Count);
         Assert.DoesNotContain("gone.png", File.ReadAllText(cachePath));
+    }
+
+    [Fact]
+    public void HashCache_SaveWritesOnlyWhatIsNew()
+    {
+        using var tmp = new TempDir();
+        var file = tmp.Sub("a.png");
+        File.WriteAllText(file, "abc");
+        var cachePath = tmp.Sub("cache.json");
+        var cache = HashCache.Load(cachePath);
+        cache.GetOrCompute(file, 3, 100);
+        cache.Save();
+        File.Delete(cachePath);
+
+        cache.GetOrCompute(file, 3, 100);
+        cache.Save();
+        Assert.False(File.Exists(cachePath));
+
+        cache.GetOrCompute(file, 3, 101);
+        cache.Save();
+        Assert.True(File.Exists(cachePath));
+    }
+
+    [Fact]
+    public void HashCache_SaveThatFailedIsTriedAgain()
+    {
+        using var tmp = new TempDir();
+        var file = tmp.Sub("a.png");
+        File.WriteAllText(file, "abc");
+        var cachePath = tmp.Sub("cache.json");
+        Directory.CreateDirectory(cachePath);
+        var cache = HashCache.Load(cachePath);
+        cache.GetOrCompute(file, 3, 100);
+        Assert.ThrowsAny<Exception>(cache.Save);
+        Directory.Delete(cachePath);
+
+        cache.Save();
+
+        Assert.Equal(1, HashCache.Load(cachePath).Count);
+    }
+
+    /// <summary>One file held by another program must not cost the scan the others.</summary>
+    [Fact]
+    public void HashCache_WarmHashesEveryFileItCanRead()
+    {
+        using var tmp = new TempDir();
+        var files = Enumerable.Range(0, 30).Select(i => new GameFile($"{i}.png", tmp.Sub($"{i}.png"), 3, 100)).ToList();
+        foreach (var f in files)
+        {
+            File.WriteAllText(f.FullPath, "abc");
+        }
+
+        var cache = HashCache.Load(tmp.Sub("cache.json"));
+        using (File.Open(files[7].FullPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            cache.Warm(files);
+        }
+
+        Assert.Equal(29, cache.Count);
+        Assert.Equal(Sha256OfAbc, cache.TryGetOrCompute(files[7]));
     }
 
     [Fact]
