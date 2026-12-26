@@ -178,4 +178,40 @@ public class PictureImporterTests
         Assert.Equal(new[] { "photo.jpg", "photo (2).jpg" }, result.Written);
         Assert.Single(result.Failures);
     }
+
+    /// <summary>Pictures are fitted a few at a time, so with more than one group each file must still hold its own
+    /// picture, in order, with a broken one in the middle.</summary>
+    [Fact]
+    public void Import_ManyPictures_EachFileHoldsItsOwnPicture()
+    {
+        using var tmp = new TempDir();
+        var sources = new List<string>();
+        var expected = new List<string>();
+        for (var i = 0; i < 11; i++)
+        {
+            if (i == 5)
+            {
+                sources.Add(tmp.Sub("src", "broken.png"));
+                File.WriteAllText(sources[^1], "not an image");
+                continue;
+            }
+
+            // Sizes far apart, so a small picture is ready long before the big one ahead of it.
+            var size = i % 2 == 0 ? 1600 : 40;
+            sources.Add(SyntheticImage.SaveQuadrants(tmp.Sub("src" + i, "photo.png"), size + (i * 20), size));
+            expected.Add(expected.Count == 0 ? "photo.jpg" : $"photo ({expected.Count + 1}).jpg");
+        }
+
+        var result = PictureImporter.Import(sources, Lib(tmp), "shots", PictureFit.Fit);
+
+        Assert.Equal(expected, result.Written);
+        Assert.Equal("broken.jpg", Path.GetFileName(Assert.Single(result.Failures).Path));
+        sources.RemoveAt(5);
+        for (var i = 0; i < sources.Count; i++)
+        {
+            Assert.Equal(
+                BackgroundFitter.Fit(sources[i], PictureImporter.ToFitOptions(PictureFit.Fit)),
+                File.ReadAllBytes(PackFile(tmp, "shots", expected[i])));
+        }
+    }
 }
