@@ -328,6 +328,22 @@ public class KeepArtTests
         new(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .ToDictionary(f => Path.GetRelativePath(root, f), File.ReadAllText));
 
+    /// <summary>The file held so nothing else can read it, once the page has done its own reading.</summary>
+    private static async Task<FileStream> HoldAsync(string path)
+    {
+        for (var tries = 0; ; tries++)
+        {
+            try
+            {
+                return File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            }
+            catch (IOException) when (tries < 250)
+            {
+                await Task.Delay(20);
+            }
+        }
+    }
+
     private static PackDetailViewModel OpenPack(AppHarness app, string name)
     {
         var page = app.Shell.PackDetail;
@@ -432,7 +448,7 @@ public class KeepArtTests
                 var source = Files(app.InPack("Mine"));
                 var tile = GroveTile(OpenPack(app, "Mine"));
 
-                using (File.Open(app.InPack("Mine", "Grove", "a.png"), FileMode.Open, FileAccess.Read, FileShare.None))
+                using (await HoldAsync(app.InPack("Mine", "Grove", "a.png")))
                 {
                     await app.Shell.PackDetail.PasteIntoAsync(Named(app, "Mine"), tile, cut, Named(app, "Theirs"));
                 }
