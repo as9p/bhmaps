@@ -71,9 +71,15 @@ public static class UpdateInstaller
 
     /// <summary>Undoes a completed swap, for when the new exe would not start: the new exe goes back to where it
     /// was downloaded and the running one gets its name back. A new exe that is gone, taken by a virus scanner
-    /// for one, does not stop that.</summary>
+    /// for one, does not stop that. Without a .old file the user has put the old version back by hand, and
+    /// nothing is touched.</summary>
     public static void Rollback(string newExe, string runningExe)
     {
+        if (!File.Exists(runningExe + OldSuffix))
+        {
+            return;
+        }
+
         try
         {
             if (File.Exists(runningExe))

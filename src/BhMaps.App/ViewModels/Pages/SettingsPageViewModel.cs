@@ -354,7 +354,9 @@ public partial class SettingsPageViewModel : PageViewModel
         {
             if (_oldNotBack)
             {
-                UpdateInstaller.Rollback(newExe, running);
+                // Beside the download that was just checked, not over it: this is the exe that would not start. The next
+                // start deletes every .partial.
+                UpdateInstaller.Rollback(newExe + ".failed.partial", running);
                 _oldNotBack = false;
             }
 

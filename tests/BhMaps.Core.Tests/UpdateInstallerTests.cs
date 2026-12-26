@@ -108,6 +108,18 @@ public class UpdateInstallerTests
     }
 
     [Fact]
+    public void Rollback_LeavesAnOldVersionTheUserPutBackByHand()
+    {
+        using var tmp = new TempDir();
+        var running = tmp.Sub("BhMaps.exe");
+        File.WriteAllText(running, "running");
+
+        UpdateInstaller.Rollback(tmp.Sub("updates", "new.exe"), running);
+
+        Assert.Equal("running", File.ReadAllText(running));
+    }
+
+    [Fact]
     public void RestartArgs_AddsTheWaitAndDropsAnEarlierOne()
     {
         var args = UpdateInstaller.RestartArgs(["--appdata", @"C:\x", "--after-update", "12"], 345);
