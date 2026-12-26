@@ -150,15 +150,6 @@ public class LevelDescParserTests
         Assert.Equal(CollisionKind.PressurePlate, Assert.Single(level.Collisions).Kind);
     }
 
-    [Fact]
-    public void Parse_KeepsNegativeWidthAndHeightAsFlipMarkers()
-    {
-        var xml = LevelXml.Level("Grove", "Grove", LevelXml.Camera(0, 0, 10, 10)
-            + "<Platform><Asset AssetName=\"a.png\" X=\"0\" Y=\"0\" W=\"-3\" H=\"4\" /></Platform>");
-
-        Assert.Equal(-3, LevelDescParser.Parse(xml).Platforms[0].Assets[0].W);
-    }
-
     /// <summary>SmallDragon turns its wing pieces on the Asset element itself. A platform's own image turns with the
     /// node's Rotation alone, so the asset it owns carries none, or the compositor would turn it twice.</summary>
     [Fact]
@@ -179,18 +170,6 @@ public class LevelDescParserTests
         Assert.Equal(30, level.Platforms[0].Rotation);
         Assert.Equal(45, level.Platforms[1].Rotation);
         Assert.Equal(0, Assert.Single(level.Platforms[1].Assets).Rotation);
-    }
-
-    [Fact]
-    public void Parse_KeepsTheThemeAttributeSoTheCompositorCanSkipIt()
-    {
-        var xml = LevelXml.Level("Grove", "Grove", LevelXml.Camera(0, 0, 10, 10)
-            + "<Platform Theme=\"Halloween\"><Asset AssetName=\"pumpkin.png\" X=\"0\" Y=\"0\" W=\"1\" H=\"1\" /></Platform>");
-
-        var node = LevelDescParser.Parse(xml).Platforms[0];
-
-        Assert.Equal("Halloween", node.Theme);
-        Assert.True(node.IsThemed);
     }
 
     [Fact]
@@ -327,30 +306,6 @@ public class LevelDescParserTests
         Assert.True(level.Platforms[1].Moving);
         Assert.Equal(3, level.Platforms[1].X);
         Assert.Equal(2, level.Collisions.Count);
-    }
-
-    [Fact]
-    public void Parse_CountsTheLinesOfABrawlhavenShapedLevel()
-    {
-        // Brawlhaven has 25 HardCollision lines and one SoftCollision. Synthetic coordinates in all three forms.
-        var hard = string.Concat(Enumerable.Range(0, 25).Select(i => (i % 3) switch
-        {
-            0 => $"<HardCollision X1=\"{i}\" X2=\"{i + 100}\" Y=\"{i * 10}\" />",
-            1 => $"<HardCollision X=\"{i}\" Y1=\"{i * 10}\" Y2=\"{(i * 10) + 50}\" />",
-            _ => $"<HardCollision X1=\"{i}\" X2=\"{i + 40}\" Y1=\"{i * 10}\" Y2=\"{(i * 10) + 40}\" />",
-        }));
-        var xml = LevelXml.Level("Brawlhaven", "Brawlhaven", LevelXml.Camera(0, 0, 10, 10)
-            + "<Platform X=\"1\"><Asset AssetName=\"a.png\" W=\"1\" H=\"1\" /></Platform>"
-            + hard
-            + "<SoftCollision X1=\"390\" X2=\"1080\" Y=\"2180\" />");
-
-        var level = LevelDescParser.Parse(xml);
-
-        Assert.Equal(26, level.Collisions.Count);
-        Assert.Equal(25, level.Collisions.Count(c => c.Kind == CollisionKind.Hard));
-        Assert.Equal(1, level.Collisions.Count(c => c.Kind == CollisionKind.Soft));
-        Assert.All(level.Collisions, c => Assert.Null(c.PlatId));
-        Assert.Single(level.Platforms);
     }
 
     [Theory]

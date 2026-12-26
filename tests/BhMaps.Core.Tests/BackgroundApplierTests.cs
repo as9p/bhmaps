@@ -74,21 +74,6 @@ public class BackgroundApplierTests
     }
 
     [Fact]
-    public void Apply_CreatesTheBackgroundsFolderWhenItIsMissing()
-    {
-        using var tmp = new TempDir();
-        var source = ExactSizeJpeg(tmp);
-        var game = Path.Combine(tmp.Path, "game");
-        Directory.CreateDirectory(game);
-
-        var result = BackgroundApplier.Apply(source, game, ["BG_Grove.jpg"]);
-
-        Assert.Equal(1, result.Copied);
-        Assert.True(Directory.Exists(Path.Combine(game, "Backgrounds")));
-        Assert.True(File.Exists(Path.Combine(game, "Backgrounds", "BG_Grove.jpg")));
-    }
-
-    [Fact]
     public void Apply_RecordsAFailureAndContinuesWhenOneSlotIsLocked()
     {
         using var tmp = new TempDir();

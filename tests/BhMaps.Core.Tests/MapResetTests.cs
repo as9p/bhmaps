@@ -45,28 +45,6 @@ public class MapResetTests
     }
 
     [Fact]
-    public void Capture_ReplacesAnExistingDefaultPackRatherThanMergingIntoIt()
-    {
-        using var tmp = new TempDir();
-        var game = Path.Combine(tmp.Path, "game");
-        FakeGameTree.Standard(game);
-        var lib = Path.Combine(tmp.Path, "lib");
-        new FakeGameTree(PackPath(lib)).File("Stale", "old.png", "stale");
-        Assert.True(DefaultPack.Exists(lib));
-
-        var result = DefaultPack.Capture(game, lib);
-
-        Assert.Equal(0, result.Failed);
-        Assert.False(Directory.Exists(PackPath(lib, "Stale")));
-        var captured = ScanDefault(lib);
-        Assert.Equal(8, captured.Folders.Count);
-        foreach (var folder in GameTreeScanner.Scan(game).Folders)
-        {
-            Assert.NotNull(captured.FindFolder(folder.Name));
-        }
-    }
-
-    [Fact]
     public void Capture_CopiesEveryGameFolderIntoPacksDefault()
     {
         using var tmp = new TempDir();

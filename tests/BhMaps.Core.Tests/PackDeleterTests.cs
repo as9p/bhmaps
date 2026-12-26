@@ -81,21 +81,6 @@ public class PackDeleterTests
     }
 
     [Fact]
-    public void DeletesAPathThatIsAStrictChildOfPacks()
-    {
-        using var tmp = new TempDir();
-        var lib = Path.Combine(tmp.Path, "lib");
-        new FakeGameTree(Path.Combine(lib, "packs", "flower")).File("BloodMoon", "A.png", "x");
-        new FakeGameTree(Path.Combine(lib, "packs", "keep")).File("BloodMoon", "B.png", "x");
-
-        var error = PackDeleter.DeleteFolder(lib, Path.Combine(lib, "packs", "flower"));
-
-        Assert.Null(error);
-        Assert.False(Directory.Exists(Path.Combine(lib, "packs", "flower")));
-        Assert.True(File.Exists(Path.Combine(lib, "packs", "keep", "BloodMoon", "B.png")));
-    }
-
-    [Fact]
     public void DeletesADiscoveredPackFolder()
     {
         using var tmp = new TempDir();

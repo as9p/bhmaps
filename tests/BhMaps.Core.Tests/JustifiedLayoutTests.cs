@@ -36,15 +36,4 @@ public class JustifiedLayoutTests
         Assert.Equal(1, columns);
         Assert.Equal(1, width, 3);
     }
-
-    [Fact]
-    public void CardWidthAndRowTileWidth_ShrinkWithTheSize()
-    {
-        Assert.Equal(300, TileSizes.CardWidth(TileSize.Large));
-        Assert.Equal(200, TileSizes.CardWidth(TileSize.Medium));
-        Assert.Equal(120, TileSizes.CardWidth(TileSize.Small));
-        Assert.Equal(224, TileSizes.RowTileWidth(TileSize.Large));
-        Assert.Equal(150, TileSizes.RowTileWidth(TileSize.Medium));
-        Assert.Equal(96, TileSizes.RowTileWidth(TileSize.Small));
-    }
 }

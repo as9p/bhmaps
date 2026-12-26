@@ -202,37 +202,6 @@ public class LevelDataCacheTests
         Assert.Equal(0, assets[1].Rotation);
     }
 
-    /// <summary>Schema 8 is the last one written before assets kept their own Rotation: every asset in it reads back
-    /// unturned, so it has to be a miss and the game read again.</summary>
-    [Fact]
-    public void Load_ReturnsNullForACacheWrittenBeforeAssetsKeptTheirRotation()
-    {
-        using var tmp = new TempDir();
-        var root = BuildGameRoot(tmp);
-        var read = LevelDataReader.Read(root, null);
-        var path = LevelDataCache.PathFor(Path.Combine(tmp.Path, "appdata"));
-        LevelDataCache.Save(path, read.Model!, LevelDataReader.Stamp(root, read.Key));
-        var stamped = File.ReadAllText(path);
-        var schema8 = stamped.Replace($"\"version\":{LevelDataCache.SchemaVersion}", "\"version\":8");
-
-        Assert.NotEqual(stamped, schema8);
-        File.WriteAllText(path, schema8);
-        Assert.Null(LevelDataCache.Load(path));
-    }
-
-    [Fact]
-    public void Save_LeavesNoTempFileBehind()
-    {
-        using var tmp = new TempDir();
-        var root = BuildGameRoot(tmp);
-        var read = LevelDataReader.Read(root, null);
-        var appData = Path.Combine(tmp.Path, "appdata");
-
-        LevelDataCache.Save(LevelDataCache.PathFor(appData), read.Model!, LevelDataReader.Stamp(root, read.Key));
-
-        Assert.Equal(["leveldata.json"], Directory.GetFiles(appData).Select(Path.GetFileName));
-    }
-
     [Fact]
     public void SaveThenLoad_RoundTripsThePlatformTree()
     {

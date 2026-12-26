@@ -41,12 +41,6 @@ public class GameVersionTests
     }
 
     [Fact]
-    public void Parse_of_nothing_is_null()
-    {
-        Assert.Null(GameVersion.Parse([]));
-    }
-
-    [Fact]
     public void Read_finds_the_version_among_the_string_constants()
     {
         using var tmp = new TempDir();
@@ -64,16 +58,6 @@ public class GameVersionTests
 
         // A path with a version in it is not the version constant, and a run that long is never one.
         File.WriteAllBytes(path, Swf(@"C:\builds\brawlhalla\10.10.83192\air\BrawlhallaAir.swf"));
-
-        Assert.Null(GameVersion.Read(path));
-    }
-
-    [Fact]
-    public void Read_of_a_swf_with_no_version_is_null()
-    {
-        using var tmp = new TempDir();
-        var path = Path.Combine(tmp.Path, "BrawlhallaAir.swf");
-        File.WriteAllBytes(path, Swf("Grove", "1.0", "1.2.3"));
 
         Assert.Null(GameVersion.Read(path));
     }

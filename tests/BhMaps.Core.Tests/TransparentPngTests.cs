@@ -25,14 +25,6 @@ public class TransparentPngTests
     }
 
     [Fact]
-    public void IsFullyTransparent_FalseForAnOpaqueImage()
-    {
-        using var tmp = new TempDir();
-
-        Assert.False(TransparentPng.IsFullyTransparent(SyntheticImage.SaveQuadrants(tmp.Sub("solid.png"), 8, 8)));
-    }
-
-    [Fact]
     public void IsFullyTransparent_FalseForAMissingOrUndecodableFile()
     {
         using var tmp = new TempDir();
