@@ -9,6 +9,21 @@ and `.jpg` files inside the `mapArt` folder and inside its own library, plus its
 folder, and it keeps a copy of every original so it can put it back. The game's data files are read and never written, and
 nothing else in the game install is touched.
 
+## What is new in 3.12.0
+
+Faster, a smaller download, and more ways to lose a picture closed.
+
+- **Less waiting.** Opening a big pack takes about 2 seconds the first time instead of 8, and is close to instant after that. Map previews are drawn up to four at a time, applying a pack and importing pictures take about half the time, and the first look through the library a third.
+- **The download is 63 MB** instead of 135, and so is every update from now on. In return BhMaps uses about 70 MB more memory while it runs. The small `bhmaps-dotnet.zip` is as it was.
+- **Damaged pictures are never called empty.** A picture that was cut off, by a broken download for example, could be listed as "changes nothing" and offered for removal although it had art in it.
+- **Remove** looks at each file again right before it deletes it, so a picture you drew on in the meantime stays.
+- **Save to Custom Pack** no longer writes over another picture with the same name.
+- **Undo** no longer puts an older picture over one you saved later. When the copy for Undo can't be written, a full disk for example, nothing is changed at all.
+- **Retry** after a write that broke off keeps the pictures from before the first try.
+- **What the editors remember** for a pack is no longer lost when its file is in use or damaged.
+- **Export** asks before it writes over a folder of the same name.
+- **A failed update** brings the old version back, also when a virus scanner took the new one. This helps from the next update on: the step to 3.12.0 is still done by the version you have.
+
 ## What is new in 3.11.4
 
 A bug hunt through the whole app. Fixed:
