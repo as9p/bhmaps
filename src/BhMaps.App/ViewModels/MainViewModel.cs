@@ -2502,7 +2502,8 @@ public partial class MainViewModel : ObservableObject
     /// record. Off the UI thread: the render is the composite the map page builds, and the rest is file
     /// copying. Everything that copies files or changes the record goes map by map; only the drawing and the
     /// write of each finished picture run side by side, after every original has been kept. A cancel stops before
-    /// the next picture, and the snapshot of the write holds the ones already replaced.</summary>
+    /// the next drawing and never in the loop before it, which is short: cut off there, the record would still
+    /// name pictures of the art that was replaced.</summary>
     private (int Written, int Pictures) WriteThumbnails(
         IReadOnlyList<(MapEntry Map, ThumbnailPlan Plan)> plans,
         bool reset,
@@ -2520,7 +2521,6 @@ public partial class MainViewModel : ObservableObject
         var record = ThumbnailRecord.Load(recordPath);
         foreach (var (map, plan) in plans)
         {
-            ct.ThrowIfCancellationRequested();
             var note = SkipNote(map, plan);
             if (reset)
             {
