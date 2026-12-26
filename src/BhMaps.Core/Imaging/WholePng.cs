@@ -13,8 +13,9 @@ internal static class WholePng
 
     private static ReadOnlySpan<byte> Signature => [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
-    /// <summary>True only when every block up to the end mark is there with the right checksum, and the picture data
-    /// unpacks to exactly the rows the one header names: rows beyond them would never be drawn or looked at.</summary>
+    /// <summary>True only when every block up to the end mark is there with the right checksum, the first is the only
+    /// header, and the picture data is exactly the rows that header names. Anything beyond them, further frames of an
+    /// animation included, is never drawn here, so nobody can say it is empty.</summary>
     public static bool Check(ReadOnlySpan<byte> file)
     {
         if (!file.StartsWith(Signature))
@@ -42,14 +43,17 @@ internal static class WholePng
                 return false;
             }
 
-            if (name.SequenceEqual("IHDR"u8))
+            if (expected == 0)
             {
-                if (expected != 0)
+                expected = name.SequenceEqual("IHDR"u8) ? UnpackedLength(data) : 0;
+                if (expected == 0)
                 {
                     return false;
                 }
-
-                expected = UnpackedLength(data);
+            }
+            else if (name.SequenceEqual("IHDR"u8) || name.SequenceEqual("fdAT"u8))
+            {
+                return false;
             }
             else if (name.SequenceEqual("IDAT"u8))
             {
@@ -57,7 +61,7 @@ internal static class WholePng
             }
             else if (name.SequenceEqual("IEND"u8))
             {
-                return expected > 0 && UnpacksTo(packed, expected);
+                return UnpacksTo(packed, expected);
             }
 
             rest = rest[(12 + (int)length)..];
@@ -66,17 +70,32 @@ internal static class WholePng
         return false;
     }
 
+    /// <summary>Packed data ends with a checksum of what it unpacks to. Comparing the last four bytes with it also
+    /// shows that nothing follows the picture, which the unpacking would leave out without a word.</summary>
     private static bool UnpacksTo(MemoryStream packed, long expected)
     {
+        if (packed.Length < 4)
+        {
+            return false;
+        }
+
+        var closing = BinaryPrimitives.ReadUInt32BigEndian(packed.GetBuffer().AsSpan((int)packed.Length - 4, 4));
         packed.Position = 0;
         var buffer = new byte[64 * 1024];
         long total = 0;
+        uint a = 1;
+        uint b = 0;
         try
         {
             using var unpacked = new ZLibStream(packed, CompressionMode.Decompress);
             for (var read = unpacked.Read(buffer); read > 0; read = unpacked.Read(buffer))
             {
                 total += read;
+                foreach (var value in buffer.AsSpan(0, read))
+                {
+                    a = (a + value) % 65521;
+                    b = (b + a) % 65521;
+                }
             }
         }
         catch (InvalidDataException)
@@ -84,7 +103,7 @@ internal static class WholePng
             return false;
         }
 
-        return total == expected;
+        return total == expected && ((b << 16) | a) == closing;
     }
 
     /// <summary>The size of all rows before packing, each with its one filter byte. 0 for a header that makes no

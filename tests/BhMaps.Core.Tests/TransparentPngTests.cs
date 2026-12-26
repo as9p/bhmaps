@@ -121,43 +121,44 @@ public class TransparentPngTests
         }
     }
 
-    /// <summary>Files whose every checksum is right but whose header does not match the picture: more rows than it
-    /// names, or a second header that names fewer rows than there are. Windows draws both as clear.</summary>
+    /// <summary>Files whose every checksum is right and that Windows draws as clear, although they hold more than it
+    /// drew. The first line is the same file without any of that, which is empty.</summary>
     [Theory]
-    [InlineData(300, 0, 400)]
-    [InlineData(400, 10, 200)]
-    public void Read_AHeaderThatDoesNotMatchThePicture_IsNeverEmpty(int height, int secondHeight, int rows)
+    [InlineData("nothing odd", true)]
+    [InlineData("more rows than the header names", false)]
+    [InlineData("a second header", false)]
+    [InlineData("a first header that is too long", false)]
+    [InlineData("more data after the picture's own", false)]
+    [InlineData("a second frame", false)]
+    public void Read_AFileThatHoldsMoreThanIsDrawn_IsNeverEmpty(string odd, bool empty)
     {
-        const int width = 64;
+        const int height = 60;
         using var tmp = new TempDir();
         var path = tmp.Sub("odd.png");
-        // One filter byte and four bytes per pixel. Only the rows after 350 show something.
-        var pixels = new byte[rows * (1 + (width * 4))];
-        for (var i = 350 * (1 + (width * 4)); i < pixels.Length; i++)
-        {
-            pixels[i] = (byte)(i % (1 + (width * 4)) == 0 ? 0 : 255);
-        }
-
         using (var file = File.Create(path))
         {
             file.Write([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
-            WriteBlock(file, "IHDR", Header(width, height));
-            if (secondHeight > 0)
+            var header = Header(height);
+            WriteBlock(file, "IHDR", odd == "a first header that is too long" ? [.. header, 0] : header);
+            if (odd is "a second header" or "a first header that is too long")
             {
-                WriteBlock(file, "IHDR", Header(width, secondHeight));
+                WriteBlock(file, "IHDR", header);
             }
 
-            using var packed = new MemoryStream();
-            using (var zip = new ZLibStream(packed, CompressionLevel.Fastest, leaveOpen: true))
+            WriteBlock(file, "IDAT", odd == "more rows than the header names" ? Rows(height, 40) : Rows(height, 0));
+            if (odd == "more data after the picture's own")
             {
-                zip.Write(pixels);
+                WriteBlock(file, "IDAT", Rows(0, 40));
+            }
+            else if (odd == "a second frame")
+            {
+                WriteBlock(file, "fdAT", [0, 0, 0, 1, .. Rows(0, height)]);
             }
 
-            WriteBlock(file, "IDAT", packed.ToArray());
             WriteBlock(file, "IEND", []);
         }
 
-        Assert.False(TransparentPng.IsFullyTransparent(path));
+        Assert.Equal(empty, TransparentPng.IsFullyTransparent(path));
     }
 
     /// <summary>The kinds of whole clear pictures that must still be found, or the "changes nothing" note goes
@@ -197,14 +198,35 @@ public class TransparentPngTests
         }
     }
 
-    private static byte[] Header(int width, int height)
+    /// <summary>A picture 64 pixels wide with four bytes per pixel.</summary>
+    private static byte[] Header(int height)
     {
         var header = new byte[13];
-        BinaryPrimitives.WriteInt32BigEndian(header, width);
-        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
+        header[3] = 64;
+        header[7] = (byte)height;
         header[8] = 8;
         header[9] = 6;
         return header;
+    }
+
+    /// <summary>Packed rows for that picture: clear ones first, then white ones. Each starts with a filter byte.</summary>
+    private static byte[] Rows(int clear, int white)
+    {
+        const int length = 1 + (64 * 4);
+        var rows = new byte[(clear + white) * length];
+        rows.AsSpan(clear * length).Fill(255);
+        for (var row = clear; row < clear + white; row++)
+        {
+            rows[row * length] = 0;
+        }
+
+        using var packed = new MemoryStream();
+        using (var zip = new ZLibStream(packed, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            zip.Write(rows);
+        }
+
+        return packed.ToArray();
     }
 
     /// <summary>Length, name, data, and the checksum of name and data, worked out bit by bit.</summary>
