@@ -166,10 +166,36 @@ public sealed class UndoSession
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // A file we cannot snapshot is left out of the set entirely, so undo skips it instead of deleting it.
+            // A file we cannot read is left out of the set entirely, so undo skips it instead of deleting it.
             captured.Remove(relativePath);
+            if (!File.Exists(source) || CanRead(source))
+            {
+                // The file is fine and the snapshot is not, a full disk above all. The write would go ahead with
+                // nothing to undo it, so it stops here, before the first file is changed.
+                throw new IOException($"Undo could not keep a copy of {relativePath}. {ex.Message}", ex);
+            }
         }
     }
+
+    private static bool CanRead(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Whether this session would put back or delete a library file at this library-relative path, or
+    /// below it.</summary>
+    internal bool HoldsLibraryPath(string relativePath) =>
+        _capturedLibrary.Any(held =>
+            held.Equals(relativePath, StringComparison.OrdinalIgnoreCase)
+            || held.StartsWith(relativePath + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Relative paths whose original game bytes are stored in this session, sorted by name. The library
     /// side, the thumbnails side and the absent lists are session bookkeeping, not game files, so they are left out.</summary>
@@ -393,6 +419,16 @@ public sealed class UndoStore
         }
 
         return new ApplyResult(restored, failures);
+    }
+
+    /// <summary>For a library write that takes no snapshot of its own, before it writes: a session that holds a file
+    /// at or under this path would put older art over what is about to be saved there, so it is dropped.</summary>
+    public void ForgetLibraryPath(string libraryPath, string fullPath)
+    {
+        if (Latest?.HoldsLibraryPath(Path.GetRelativePath(libraryPath, fullPath)) == true)
+        {
+            Clear();
+        }
     }
 
     public void Clear()

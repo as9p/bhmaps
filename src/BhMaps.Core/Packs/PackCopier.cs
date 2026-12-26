@@ -625,7 +625,7 @@ public static class PackCopier
         var folder = map.FolderName + Path.DirectorySeparatorChar;
         if (written.Any(r => r.StartsWith(folder, StringComparison.OrdinalIgnoreCase)))
         {
-            var record = PlatformEditRecord.Load(target.FullPath);
+            var record = PlatformEditRecord.LoadToChange(target.FullPath);
             var entry = PlatformEditRecord.Load(source.FullPath).Map(map.FolderName);
             var changed = entry is not null || record.Map(map.FolderName) is not null;
             if (entry is not null)
@@ -651,7 +651,7 @@ public static class PackCopier
     private static void MergeBackgrounds(Pack source, Pack target, List<string> written)
     {
         var from = BackgroundEditRecord.Load(source.FullPath);
-        var record = BackgroundEditRecord.Load(target.FullPath);
+        var record = BackgroundEditRecord.LoadToChange(target.FullPath);
         var changed = false;
         foreach (var relativePath in written.Where(
             r => r.StartsWith(BackgroundsFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))

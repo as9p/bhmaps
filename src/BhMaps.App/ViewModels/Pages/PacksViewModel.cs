@@ -419,6 +419,15 @@ public partial class PacksViewModel : PageViewModel
             return;
         }
 
+        if (Directory.Exists(Path.Combine(destination, pack.Name))
+            && !Shell.Dialogs.Confirm(
+                "Export over folder?",
+                $"There is already a folder {pack.Name} there. Files with the same name are replaced.",
+                "Export"))
+        {
+            return;
+        }
+
         ApplyResult? result = null;
         var ok = await Shell.RunBusyAsync(
             $"Exporting {pack.Name}",

@@ -887,7 +887,9 @@ public partial class MainViewModel : ObservableObject
             snapshot.Packs.Where(p => !p.IsDiscovered).Select(p => p.Name).ToList(),
             request with { SourcePack = BackgroundSourcePack(request, snapshot) });
         var window = new BackgroundEditorWindow { DataContext = vm, Owner = Application.Current.MainWindow, ShowActivated = !App.Quiet };
-        if (window.ShowDialog() != true)
+        var accepted = window.ShowDialog() == true;
+        DropDeadUndo();
+        if (!accepted)
         {
             return;
         }
@@ -1251,6 +1253,7 @@ public partial class MainViewModel : ObservableObject
             vm.Cleanup();
         }
 
+        DropDeadUndo();
         if (!accepted)
         {
             // Cancel drops what the sliders were showing, but a file handed to another program was written into
@@ -1384,6 +1387,7 @@ public partial class MainViewModel : ObservableObject
 
                         try
                         {
+                            Services.Undo.ForgetLibraryPath(Services.LibraryPath, Path.Combine(packsRoot, job.PackName));
                             var result = ImportRouter.Execute(
                                 job.Plan,
                                 job.PackName,
@@ -1402,6 +1406,7 @@ public partial class MainViewModel : ObservableObject
                 ct),
             prefixProgress: jobs.Count == 1);
 
+        DropDeadUndo();
         Dialogs.ShowFailures("Some files could not be imported", failures);
         if (ok)
         {
@@ -2234,6 +2239,16 @@ public partial class MainViewModel : ObservableObject
     {
         Services.Undo.Clear();
         if (Status.CanUndo)
+        {
+            Status.Clear();
+        }
+    }
+
+    /// <summary>After an editor closed or an import ran: a save that dropped the snapshot leaves the strip's Undo with
+    /// nothing behind it.</summary>
+    private void DropDeadUndo()
+    {
+        if (Status.CanUndo && Services.Undo.Latest is null)
         {
             Status.Clear();
         }

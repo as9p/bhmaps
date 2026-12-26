@@ -684,6 +684,10 @@ public partial class BackgroundEditorViewModel : ObservableObject
         {
             // The original, not the working bitmap: Save fits at 2048x1151 (spec 7.2).
             var bytes = await Task.Run(() => BackgroundFitter.Fit(path, options));
+
+            // Read before the picture is written, so a record in use stops the save while nothing has changed.
+            var record = await Task.Run(() => BackgroundEditRecord.LoadToChange(packRoot));
+            _services.Undo.ForgetLibraryPath(_services.LibraryPath, packRoot);
             Directory.CreateDirectory(Path.GetDirectoryName(packFile)!);
             await Task.Run(() => FileOps.WriteAllBytes(packFile, bytes));
 
@@ -692,7 +696,6 @@ public partial class BackgroundEditorViewModel : ObservableObject
             // All maps.
             await Task.Run(() =>
             {
-                var record = BackgroundEditRecord.Load(packRoot);
                 record.Set(
                     Path.GetRelativePath(packRoot, packFile),
                     new BackgroundSlotEntry

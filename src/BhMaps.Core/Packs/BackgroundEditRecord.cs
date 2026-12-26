@@ -74,6 +74,14 @@ public sealed class BackgroundEditRecord
         return record;
     }
 
+    /// <summary>Load, for a caller that saves the record again: see <see cref="EditRecordFile.ReadToChange" />.</summary>
+    public static BackgroundEditRecord LoadToChange(string packRoot)
+    {
+        var record = EditRecordFile.ReadToChange<BackgroundEditRecord>(PathFor(packRoot)) ?? new BackgroundEditRecord();
+        record.Normalise();
+        return record;
+    }
+
     public void Save(string packRoot) => EditRecordFile.Write(PathFor(packRoot), this);
 
     public BackgroundSlotEntry? Entry(string relativePath) => Slots.GetValueOrDefault(relativePath);

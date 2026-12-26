@@ -711,9 +711,10 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
 
         var root = pack.FullPath;
         var failures = new List<FileFailure>();
+        var removed = 0;
         var ok = await Shell.RunBusyAsync(
             "Removing transparent files",
-            (progress, ct) => Task.Run(() => Delete(root, files, failures, progress, ct), ct));
+            (progress, ct) => Task.Run(() => { removed = RemoveTransparent(root, files, failures, progress, ct); }, ct));
         if (failures.Count > 0)
         {
             Shell.Dialogs.ShowFailures("Some files could not be removed", failures);
@@ -721,21 +722,23 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
 
         if (ok)
         {
-            Shell.Status.Done($"Removed {PackRowViewModel.Plural(files.Count - failures.Count, "file")}.", undoable: false);
+            Shell.Status.Done($"Removed {PackRowViewModel.Plural(removed, "file")}.", undoable: false);
         }
 
         await Shell.RescanAsync();
     }
 
-    /// <summary>Deletes exactly the paths it is given, relative to the pack's own folder. A file that will not go
-    /// is reported and the rest still go.</summary>
-    private static void Delete(
+    /// <summary>Deletes those of the given paths, relative to the pack's own folder, that are still transparent:
+    /// the list is as old as the last scan, and a piece drawn on since then has no way back. A file that will not go
+    /// is reported and the rest still go. Returns how many went.</summary>
+    private static int RemoveTransparent(
         string root,
         IReadOnlyList<string> relativePaths,
         List<FileFailure> failures,
         IProgress<string> progress,
         CancellationToken ct)
     {
+        var removed = 0;
         foreach (var relativePath in relativePaths)
         {
             ct.ThrowIfCancellationRequested();
@@ -743,13 +746,19 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
             var path = Path.Combine(root, relativePath);
             try
             {
-                FileOps.Delete(path);
+                if (TransparentPng.IsFullyTransparent(path))
+                {
+                    FileOps.Delete(path);
+                    removed++;
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 failures.Add(new FileFailure(path, ex.Message));
             }
         }
+
+        return removed;
     }
 
     private static Pack? FindPack(ScanSnapshot snapshot, string name) =>
