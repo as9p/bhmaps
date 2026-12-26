@@ -640,10 +640,6 @@ public partial class PlatformEditorViewModel : ObservableObject
         SchedulePreview();
     }
 
-    /// <summary>What Task 4's watcher calls when a working copy changed on disk: the same render the sliders
-    /// ask for.</summary>
-    public void RenderNow() => SchedulePreview();
-
     /// <summary>The rows the window drew nothing for yet, one at a time so a set of forty does not decode forty
     /// files at once.</summary>
     public async Task LoadThumbnailsAsync(CancellationToken ct)

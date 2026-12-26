@@ -324,31 +324,12 @@ public sealed class UndoStore
         return new UndoSession(path);
     }
 
-    /// <summary>Copies the game side's captured files back and deletes the ones recorded as absent. Copied counts both.
-    /// Never throws per file. A restore with no failures discards the snapshot; one with failures keeps it so the user
-    /// can retry. A library or thumbnails side the session holds is left alone.</summary>
-    public ApplyResult Restore(UndoSession session, string gamePath) =>
-        RestoreSides(session, gamePath, libraryPath: null, thumbnailsDir: null);
-
-    /// <summary>Restores the game side under gamePath and, when the session has a library side, the library side
-    /// under libraryPath. Clears the session on zero failures.</summary>
-    public ApplyResult Restore(UndoSession session, string gamePath, string libraryPath) =>
-        Restore(session, gamePath, libraryPath, thumbnailsDir: "");
-
-    /// <summary>The three sides at once. An empty thumbnailsDir means the caller wants no thumbnails side, so one the
-    /// session holds stays snapshotted instead of being put back, as a game-only restore leaves the library side.</summary>
-    public ApplyResult Restore(UndoSession session, string gamePath, string libraryPath, string thumbnailsDir) =>
-        RestoreSides(session, gamePath, libraryPath, thumbnailsDir.Length == 0 ? null : thumbnailsDir);
-
-    /// <summary>The three sides plus the applied record at recordPath, put back the way the session found it. The
-    /// record describes writes this restore is undoing, so it goes back with them or it would name files that no
-    /// longer hold those bytes.</summary>
+    /// <summary>Copies every captured file back and deletes the ones recorded as absent; the count is both together.
+    /// Never throws per file. A side whose folder is not given (null or "") stays in the session untouched. The
+    /// applied record goes back with the files, or it would name files that no longer hold those bytes. A restore
+    /// with no failures discards the snapshot; one with failures keeps it so the user can retry.</summary>
     public ApplyResult Restore(
-        UndoSession session, string gamePath, string libraryPath, string thumbnailsDir, string recordPath) =>
-        RestoreSides(session, gamePath, libraryPath, thumbnailsDir.Length == 0 ? null : thumbnailsDir, recordPath);
-
-    private ApplyResult RestoreSides(
-        UndoSession session, string gamePath, string? libraryPath, string? thumbnailsDir, string? recordPath = null)
+        UndoSession session, string gamePath, string? libraryPath = null, string? thumbnailsDir = null, string? recordPath = null)
     {
         IReadOnlyList<string> captured;
         IReadOnlyList<string> absent;
@@ -361,8 +342,8 @@ public sealed class UndoStore
             captured = session.CapturedFiles();
             absent = session.AbsentPaths();
             // A caller that asked for the game side alone leaves the library side snapshotted, not undone.
-            libraryCaptured = libraryPath is null ? Array.Empty<string>() : session.CapturedLibraryFiles();
-            libraryAbsent = libraryPath is null ? Array.Empty<string>() : session.LibraryAbsentPaths();
+            libraryCaptured = string.IsNullOrEmpty(libraryPath) ? Array.Empty<string>() : session.CapturedLibraryFiles();
+            libraryAbsent = string.IsNullOrEmpty(libraryPath) ? Array.Empty<string>() : session.LibraryAbsentPaths();
             thumbnailsCaptured = thumbnailsDir is null ? Array.Empty<string>() : session.CapturedThumbnailFiles();
             thumbnailsAbsent = thumbnailsDir is null ? Array.Empty<string>() : session.ThumbnailsAbsentPaths();
         }
@@ -384,7 +365,7 @@ public sealed class UndoStore
             DeleteBack(Path.Combine(gamePath, relativePath), ref restored, failures);
         }
 
-        if (libraryPath is not null)
+        if (!string.IsNullOrEmpty(libraryPath))
         {
             var librarySide = Path.Combine(session.Path, UndoSession.LibraryFolderName);
             foreach (var relativePath in libraryCaptured)
@@ -403,7 +384,7 @@ public sealed class UndoStore
             PruneEmptyFolders(libraryPath, libraryAbsent);
         }
 
-        if (thumbnailsDir is not null)
+        if (!string.IsNullOrEmpty(thumbnailsDir))
         {
             var thumbnailsSide = Path.Combine(session.Path, UndoSession.ThumbnailsFolderName);
             foreach (var fileName in thumbnailsCaptured)

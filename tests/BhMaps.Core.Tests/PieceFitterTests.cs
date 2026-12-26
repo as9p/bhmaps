@@ -83,21 +83,6 @@ public sealed class PieceFitterTests
         Assert.True(TransparentPng.IsFullyTransparent(fitted));
     }
 
-    [Fact]
-    public void Fit_FromPaths_MatchesBitmaps()
-    {
-        using var dir = new TempDir();
-        var sourcePath = SyntheticImage.SaveQuadrants(dir.Sub("src.png"), 800, 200);
-        var piecePath = SyntheticImage.SavePng(dir.Sub("piece.png"), 200, 100, (_, _) => (0, 0, 0, 255));
-
-        var fromPaths = PieceFitter.Fit(sourcePath, piecePath);
-        var fromBitmaps = PieceFitter.Fit(BackgroundFitter.LoadSource(sourcePath), BackgroundFitter.LoadSource(piecePath));
-
-        Assert.Equal(fromBitmaps.PixelWidth, fromPaths.PixelWidth);
-        Assert.Equal(fromBitmaps.PixelHeight, fromPaths.PixelHeight);
-        Assert.Equal(Bytes(fromBitmaps), Bytes(fromPaths));
-    }
-
     // 3.2 F1: a 200 x 100 green piece whose top 20 rows are outside its shape, and a 100 x 100 red picture. Fit
     // lands the picture at x 50 to 150 and Center keeps its own 100 x 100 there too, so the sides are left bare
     // and must show the piece's own green. Fill and Stretch reach every pixel and stay all red.

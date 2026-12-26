@@ -921,13 +921,6 @@
     <Setter Property="Padding" Value="{StaticResource Gap4}" />
   </Style>
 
-  <!-- For a menu whose rows are not TileMenuCommand: the header is the words themselves, drawn the same way and
-       still not through AccessText. A style based on TileMenuItem that sets its own Header sets this beside it,
-       because TileMenuItem's own template reads Text and Gesture off the line. -->
-  <DataTemplate x:Key="TileMenuPlainHeader">
-    <TextBlock Text="{Binding}" />
-  </DataTemplate>
-
   <!-- The header's detail line only exists on a header that has one, and a header with none must not leave a
        gap above its hairline. -->
   <converters:NullToVisibilityConverter x:Key="NullToVis" />

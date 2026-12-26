@@ -17,15 +17,6 @@ public sealed class PictureFitsTests
     private const int PictureHeight = 100;
 
     [Fact]
-    public void The_order_is_fill_fit_center_stretch()
-    {
-        Assert.Equal(
-            [PictureFit.Fill, PictureFit.Fit, PictureFit.Center, PictureFit.Stretch],
-            PictureFits.Order);
-        Assert.Equal(["Fill", "Fit", "Center", "Stretch"], PictureFits.Order.Select(PictureFits.Label));
-    }
-
-    [Fact]
     public void Fill_covers_the_box_and_hangs_over_the_sides()
     {
         // The scale is the larger of the two, so the picture is 400 x 100 and centred by the default pan.

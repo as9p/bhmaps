@@ -234,22 +234,6 @@ public sealed class AppliedRecord
         }
     }
 
-    /// <summary>Drops these game-relative paths from the record, for a caller that knows the files have gone.</summary>
-    public static void Forget(string recordPath, IEnumerable<string> gameRelativePaths)
-    {
-        var record = Load(recordPath);
-        var changed = false;
-        foreach (var gameRelativePath in gameRelativePaths)
-        {
-            changed |= record._entries.Remove(gameRelativePath);
-        }
-
-        if (changed)
-        {
-            SaveQuietly(record, recordPath);
-        }
-    }
-
     private static void SaveQuietly(AppliedRecord record, string recordPath)
     {
         try

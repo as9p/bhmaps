@@ -49,7 +49,6 @@ public class MapStatusDetectorTests
 
         Assert.Equal(MapState.Default, status.State);
         Assert.Equal("Default", status.Text);
-        Assert.False(status.IsColoured);
         Assert.Equal([@"Grove\A.png", @"Grove\B.png"], status.Files.Select(f => f.RelativePath));
         Assert.All(status.Files, f => Assert.Equal(MapFileState.Default, f.State));
         Assert.All(status.Files, f => Assert.Equal("Default", f.Text));
@@ -70,7 +69,6 @@ public class MapStatusDetectorTests
 
         Assert.Equal(MapState.Packs, status.State);
         Assert.Equal("dark", status.Text);
-        Assert.False(status.IsColoured);
         Assert.Equal(MapFileState.Pack, status.Files.Single().State);
         Assert.Equal(["dark"], status.Files.Single().PackNames);
         Assert.Equal("dark", status.Files.Single().Text);
@@ -130,7 +128,6 @@ public class MapStatusDetectorTests
 
         Assert.Equal(MapState.Custom, status.State);
         Assert.Equal("In game only", status.Text);
-        Assert.False(status.IsColoured);
         var file = status.Files.Single(f => f.RelativePath == @"Grove\B.png");
         Assert.Equal(MapFileState.Custom, file.State);
         Assert.Equal("In game only", file.Text);
@@ -150,7 +147,6 @@ public class MapStatusDetectorTests
 
         Assert.Equal(MapState.Missing, status.State);
         Assert.Equal("Missing", status.Text);
-        Assert.True(status.IsColoured);
         var file = status.Files.Single(f => f.RelativePath == @"Grove\B.png");
         Assert.Equal(MapFileState.Missing, file.State);
         Assert.Equal("Missing", file.Text);

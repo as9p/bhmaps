@@ -46,7 +46,4 @@ public sealed record MapStatus(
         MapState.Missing => "Missing",
         _ => "In game only",
     };
-
-    /// <summary>Only Missing is coloured (spec 6.2).</summary>
-    public bool IsColoured => State == MapState.Missing;
 }

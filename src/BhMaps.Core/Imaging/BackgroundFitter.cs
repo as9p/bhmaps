@@ -14,7 +14,7 @@ public enum FitMode
     Center,
 }
 
-/// <summary>PanX/PanY are 0..1 and only matter for Cover (0.5 = centered). Darken is 0..1 and multiplies every channel by (1 - Darken). NoUpscale only matters for Contain: a source smaller than the canvas stays at 1:1 instead of growing.
+/// <summary>PanX/PanY are 0..1 and only matter for Cover (0.5 = centered). Darken is 0..1 and multiplies every channel by (1 - Darken).
 /// Hue is a rotation in degrees; Saturation and Contrast are -1..1 with 0 leaving the picture alone; Blur is 0..1 (3.6 E4).
 /// Zoom is 1..4 and, like the pan, only matters for Cover: it multiplies the cover fit (see <see cref="PanZoom"/>).</summary>
 public sealed record FitOptions(
@@ -22,7 +22,6 @@ public sealed record FitOptions(
     double PanX = 0.5,
     double PanY = 0.5,
     double Darken = 0.0,
-    bool NoUpscale = false,
     double Hue = 0.0,
     double Saturation = 0.0,
     double Contrast = 0.0,
@@ -181,11 +180,6 @@ public static class BackgroundFitter
             case FitMode.Contain:
                 {
                     var scale = Math.Min((double)width / srcW, (double)height / srcH);
-                    if (options.NoUpscale)
-                    {
-                        scale = Math.Min(scale, 1.0);
-                    }
-
                     var w = srcW * scale;
                     var h = srcH * scale;
                     return new Rect((width - w) / 2, (height - h) / 2, w, h);

@@ -50,11 +50,8 @@ public abstract partial class PictureTileViewModel : ObservableObject
     /// <summary>The word after the caption on such a tile, empty on every other one.</summary>
     public string HiddenNote => IsHiddenPack ? "hidden" : "";
 
-    /// <summary>The words on the hover button. A picture with no single map has no one-click Apply.</summary>
-    public virtual string ApplyText => "Apply";
-
-    /// <summary>True when the hover button opens the menu instead of applying (spec 4).</summary>
-    public virtual bool ShowChevron => false;
+    /// <summary>The words on the hover button.</summary>
+    public string ApplyText => "Apply";
 
     /// <summary>What the hover button runs when it applies rather than opening the menu. Null when there is
     /// nothing one click could mean.</summary>

@@ -16,19 +16,6 @@ public enum PictureFit
 /// same thing and draws the same picture.</summary>
 public static class PictureFits
 {
-    /// <summary>The order the controls show the choices in.</summary>
-    public static readonly IReadOnlyList<PictureFit> Order =
-        [PictureFit.Fill, PictureFit.Fit, PictureFit.Center, PictureFit.Stretch];
-
-    /// <summary>The label on the control, which is also what the manual calls the mode.</summary>
-    public static string Label(PictureFit fit) => fit switch
-    {
-        PictureFit.Fit => "Fit",
-        PictureFit.Center => "Center",
-        PictureFit.Stretch => "Stretch",
-        _ => "Fill",
-    };
-
     /// <summary>Fill covers the box and hangs over the edges, which is the only mode the pan moves; Fit sits the
     /// whole picture inside it; Center draws it at its natural pixel size and crops what falls outside; Stretch
     /// pulls it to the box's own shape (decision D9, 3.0 E).</summary>

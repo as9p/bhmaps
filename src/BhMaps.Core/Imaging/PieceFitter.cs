@@ -9,19 +9,15 @@ namespace BhMaps.Core.Imaging;
 /// rectangle dropped on it would draw a box where the game draws nothing, so the piece's alpha always wins.</summary>
 public static class PieceFitter
 {
-    /// <summary>The picture, cover-fitted to the piece's rectangle and masked by the piece's alpha. Frozen Bgra32,
+    /// <summary>The picture, fitted to the piece's rectangle (covering it unless options say otherwise) and masked
+    /// by the piece's alpha. original is the art Fit and Center leave showing where the picture does not reach
+    /// (3.2 F1), at the piece's size, the piece itself when null; the shape still comes from piece. Frozen Bgra32,
     /// the piece's size and DPI.</summary>
-    public static BitmapSource Fit(BitmapSource source, BitmapSource piece) =>
-        Fit(source, piece, new FitOptions());
-
-    /// <summary>The same, fitted the way the caller asks rather than always covered (3.0 E).</summary>
-    public static BitmapSource Fit(BitmapSource source, BitmapSource piece, FitOptions options) =>
-        Fit(source, piece, options, piece);
-
-    /// <summary>The same, with the art Fit and Center leave showing where the picture does not reach (3.2 F1).
-    /// original is the piece's own art at the piece's size; the shape still comes from piece.</summary>
-    public static BitmapSource Fit(BitmapSource source, BitmapSource piece, FitOptions options, BitmapSource original)
+    public static BitmapSource Fit(
+        BitmapSource source, BitmapSource piece, FitOptions? options = null, BitmapSource? original = null)
     {
+        options ??= new FitOptions();
+        original ??= piece;
         var width = piece.PixelWidth;
         var height = piece.PixelHeight;
         var dest = BackgroundFitter.DestinationRect(source.PixelWidth, source.PixelHeight, options, width, height);
@@ -162,8 +158,4 @@ public static class PieceFitter
         bgra.CopyPixels(pixels, stride, 0);
         return pixels;
     }
-
-    /// <summary>Both decoded from disk (frozen Bgra32, stream closed) and fitted.</summary>
-    public static BitmapSource Fit(string sourcePath, string piecePath) =>
-        Fit(BackgroundFitter.LoadSource(sourcePath), BackgroundFitter.LoadSource(piecePath));
 }

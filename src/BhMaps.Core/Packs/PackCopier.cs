@@ -294,7 +294,7 @@ public static class PackCopier
     /// <summary>The platforms half of RemoveMap: the map's files in the pack's own folder for it, the folder
     /// itself once it is empty, and its platform record entry. The map's background slot, its jpg and its
     /// background record entry are left alone, because a platform delete is not a background delete.</summary>
-    public static PackCopyResult RemovePlatforms(Pack pack, MapEntry map, MapCatalog catalog)
+    public static PackCopyResult RemovePlatforms(Pack pack, MapEntry map)
     {
         if (pack.IsDiscovered)
         {

@@ -24,44 +24,16 @@ public class PictureImporterTests
         Assert.Equal(new FitOptions(FitMode.Center), PictureImporter.ToFitOptions(PictureFit.Center));
         Assert.Equal(new FitOptions(FitMode.Cover), PictureImporter.ToFitOptions(PictureFit.Fill));
         Assert.Equal(new FitOptions(FitMode.Contain), PictureImporter.ToFitOptions(PictureFit.Fit));
-        Assert.False(PictureImporter.ToFitOptions(PictureFit.Fit).NoUpscale);
     }
 
     [Fact]
-    public void Contain_WithNoUpscale_LeavesASmallSourceAtItsOwnSize()
-    {
-        using var tmp = new TempDir();
-        var src = SyntheticImage.SaveQuadrants(tmp.Sub("small.png"), 100, 100);
-
-        var centered = BackgroundFitter.Render(src, new FitOptions(FitMode.Contain, NoUpscale: true), W, H);
-        var upscaled = BackgroundFitter.Render(src, new FitOptions(FitMode.Contain), W, H);
-
-        // The 100x100 source lands at (974, 525.5); (1024, 100) is letterbox for it and image for the upscaled render.
-        AssertBlack(SyntheticImage.PixelAt(centered, 1024, 100));
-        AssertRed(SyntheticImage.PixelAt(centered, 1000, 550));
-        var p = SyntheticImage.PixelAt(upscaled, 1024, 100);
-        Assert.True(p.R > 8 || p.G > 8 || p.B > 8, $"expected the upscaled render to cover (1024, 100), got {p}");
-    }
-
-    [Fact]
-    public void Contain_WithoutNoUpscale_StillUpscalesExactlyAsBefore()
+    public void Contain_GrowsASmallPictureToTheCanvas()
     {
         var upscaled = BackgroundFitter.DestinationRect(100, 100, new FitOptions(FitMode.Contain), W, H);
         Assert.Equal(H, upscaled.Width, 0.01);
         Assert.Equal(H, upscaled.Height, 0.01);
         Assert.Equal((W - H) / 2.0, upscaled.X, 0.01);
         Assert.Equal(0, upscaled.Y, 0.01);
-
-        var clamped = BackgroundFitter.DestinationRect(100, 100, new FitOptions(FitMode.Contain, NoUpscale: true), W, H);
-        Assert.Equal(100, clamped.Width, 0.01);
-        Assert.Equal(100, clamped.Height, 0.01);
-        Assert.Equal((W - 100) / 2.0, clamped.X, 0.01);
-        Assert.Equal((H - 100) / 2.0, clamped.Y, 0.01);
-
-        // NoUpscale only clamps growth; a source larger than the canvas still shrinks to fit.
-        var shrunk = BackgroundFitter.DestinationRect(4096, 2302, new FitOptions(FitMode.Contain, NoUpscale: true), W, H);
-        Assert.Equal(W, shrunk.Width, 0.01);
-        Assert.Equal(H, shrunk.Height, 0.01);
     }
 
     [Fact]

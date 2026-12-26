@@ -166,22 +166,6 @@ public sealed class SpanFitterTests
         Assert.Equal(new Rect(10, 20, 290, 50), SpanFitter.Box(level)!.Value);
     }
 
-    [Fact]
-    public void Fitted_is_the_box_at_the_asked_for_scale()
-    {
-        using var dir = new TempDir();
-        var level = Level(Node(0, 0, Asset(0, 0, 400, 200)));
-        var picture = Picture(dir, 400, 200, (x, _) => ((byte)Math.Min(x, 255), (byte)0, (byte)0, (byte)255));
-
-        var fitted = SpanFitter.Fitted(picture, SpanFitter.Box(level)!.Value, new FitOptions(), 0.5);
-
-        Assert.Equal(200, fitted.PixelWidth);
-        Assert.Equal(100, fitted.PixelHeight);
-        Assert.True(fitted.IsFrozen);
-        Assert.Equal(0d, Red(fitted, 0, 50), 4d);
-        Assert.Equal(255d, Red(fitted, 199, 50), 4d);
-    }
-
     private static string Path() => AssetPath.Resolve(AssetDir, PieceName);
 
     // 3.2 F1: two 200-unit pieces side by side make a 400 x 200 stage and a 200 x 200 red picture. Fit and Center

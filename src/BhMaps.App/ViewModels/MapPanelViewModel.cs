@@ -141,7 +141,7 @@ public partial class MapPanelViewModel : ObservableObject
         }
 
         foreach (var tile in MapChoices.Platforms(
-                     shell, map, status, snapshot, SetWidth, SetHeight, () => FilesOpen = true))
+                     shell, map, status, snapshot, () => FilesOpen = true))
         {
             _platformTiles.Add(tile);
         }

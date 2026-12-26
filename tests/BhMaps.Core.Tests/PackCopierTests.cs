@@ -191,7 +191,7 @@ public class PackCopierTests
         var (lib, source, _) = Arrange(tmp, targetHasMap: false);
         Records(source, slot: "BG_BloodMoon.jpg");
 
-        var result = PackCopier.RemovePlatforms(source, Catalog().Maps[0], Catalog());
+        var result = PackCopier.RemovePlatforms(source, Catalog().Maps[0]);
 
         Assert.Empty(result.Failures);
         Assert.Contains(Path.Combine("packs", "flower", "BloodMoon", "a.png"), result.Removed);

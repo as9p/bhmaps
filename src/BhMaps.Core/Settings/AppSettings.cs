@@ -3,7 +3,6 @@ namespace BhMaps.Core.Settings;
 public sealed record AppSettings(
     string GamePath,
     string LibraryPath,
-    bool FirstRunDone,
     TileSize MapsTileSize = TileSize.Medium,
     TileSize BackgroundsTileSize = TileSize.Medium,
     TileSize PackTileSize = TileSize.Medium,
@@ -57,7 +56,7 @@ public sealed record AppSettings(
     public static string DefaultLibraryPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BhMaps");
 
-    public static AppSettings Default { get; } = new(DefaultGamePath, DefaultLibraryPath, FirstRunDone: false);
+    public static AppSettings Default { get; } = new(DefaultGamePath, DefaultLibraryPath);
 
     /// <summary>Spec 8: when each pack was last applied, so the packs sort by the one in use. Read through
     /// <see cref="LastApplied"/>, which is never null, so no caller has to know a settings file that never

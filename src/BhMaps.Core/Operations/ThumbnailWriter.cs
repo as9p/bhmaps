@@ -138,35 +138,4 @@ public static class ThumbnailWriter
         FileOps.Copy(target.OriginalPath, target.TargetPath);
         return true;
     }
-
-    /// <summary>Every kept original copied back into thumbnailsDir, the copies deleted. Returns the file names
-    /// written, so the caller can name them as undo paths first.</summary>
-    public static IReadOnlyList<string> RestoreAll(string originalsDir, string thumbnailsDir)
-    {
-        var written = new List<string>();
-        foreach (var fileName in KeptOriginals(originalsDir))
-        {
-            Directory.CreateDirectory(thumbnailsDir);
-            var original = Path.Combine(originalsDir, fileName);
-            File.Copy(original, Path.Combine(thumbnailsDir, fileName), overwrite: true);
-            File.Delete(original);
-            written.Add(fileName);
-        }
-
-        return written;
-    }
-
-    /// <summary>The file names RestoreAll would write, without writing: for the undo capture before it.</summary>
-    public static IReadOnlyList<string> KeptOriginals(string originalsDir)
-    {
-        if (!Directory.Exists(originalsDir))
-        {
-            return Array.Empty<string>();
-        }
-
-        return Directory.EnumerateFiles(originalsDir)
-            .Select(f => Path.GetFileName(f))
-            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
 }

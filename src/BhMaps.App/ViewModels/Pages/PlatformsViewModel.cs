@@ -48,7 +48,7 @@ public partial class PlatformsViewModel : RowsPageViewModel
 
         // Show files belongs to the map panel, which is where the file list lives; on a row the menu line would
         // have nothing to open, so the tile is handed null and its menu leaves the line out (spec 9).
-        var sets = MapChoices.Platforms(Shell, map, status, snapshot, SetWidth, SetHeight, showFiles: null);
+        var sets = MapChoices.Platforms(Shell, map, status, snapshot, showFiles: null);
         List<object> alwaysShown = [.. sets.Where(t => t.InGame), .. sets.Where(t => !t.InGame)];
         return new MapRowViewModel(
             map,
