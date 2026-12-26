@@ -1,3 +1,4 @@
+using BhMaps.Core.LevelData;
 using BhMaps.Core.Maps;
 using BhMaps.Core.Model;
 using BhMaps.Core.Storage;
@@ -93,7 +94,7 @@ public static class PackApplier
     {
         var copied = 0;
         var failures = new List<FileFailure>();
-        var backgrounds = pack.FindFolder(BackgroundsFolder);
+        var backgrounds = pack.FindFolder(AssetPath.BackgroundsFolder);
         foreach (var map in maps)
         {
             ct.ThrowIfCancellationRequested();
@@ -105,8 +106,8 @@ public static class PackApplier
             foreach (var file in SlotFiles(backgrounds, map))
             {
                 ct.ThrowIfCancellationRequested();
-                progress?.Report($"{BackgroundsFolder}\\{file.Name}");
-                CopyOne(file, Path.Combine(gamePath, BackgroundsFolder), ref copied, failures);
+                progress?.Report($"{AssetPath.BackgroundsFolder}\\{file.Name}");
+                CopyOne(file, Path.Combine(gamePath, AssetPath.BackgroundsFolder), ref copied, failures);
             }
         }
 
@@ -116,12 +117,12 @@ public static class PackApplier
     /// <summary>The relative paths <see cref="ApplyToMaps"/> would write, for the undo snapshot (spec 6.6).</summary>
     public static IReadOnlyList<string> ApplyToMapsPaths(Pack pack, IReadOnlyList<MapEntry> maps)
     {
-        var backgrounds = pack.FindFolder(BackgroundsFolder);
+        var backgrounds = pack.FindFolder(AssetPath.BackgroundsFolder);
         return maps
             .SelectMany(map =>
                 (pack.FindFolder(map.FolderName)?.Files.Select(f => Path.Combine(map.FolderName, f.Name))
                  ?? Array.Empty<string>())
-                .Concat(SlotFiles(backgrounds, map).Select(f => Path.Combine(BackgroundsFolder, f.Name))))
+                .Concat(SlotFiles(backgrounds, map).Select(f => Path.Combine(AssetPath.BackgroundsFolder, f.Name))))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
@@ -130,7 +131,7 @@ public static class PackApplier
     /// folder holds. In catalog order.</summary>
     public static IReadOnlyList<MapEntry> MapsTouched(Pack pack, IReadOnlyList<MapEntry> maps)
     {
-        var backgrounds = pack.FindFolder(BackgroundsFolder);
+        var backgrounds = pack.FindFolder(AssetPath.BackgroundsFolder);
         return maps
             .Where(map => pack.FindFolder(map.FolderName) is { Files.Count: > 0 } || SlotFiles(backgrounds, map).Any())
             .ToList();
@@ -164,7 +165,7 @@ public static class PackApplier
     /// now sits at the same path the restore writes.</summary>
     public static IReadOnlyList<string> ResetBackgroundPaths(Pack defaultPack, IReadOnlyList<string> slots)
     {
-        var backgrounds = defaultPack.FindFolder(BackgroundsFolder);
+        var backgrounds = defaultPack.FindFolder(AssetPath.BackgroundsFolder);
         return BackgroundApplier.TargetPaths(
             [.. slots.Where(slot => backgrounds?.FindFile(slot) is not null)]);
     }
@@ -172,7 +173,7 @@ public static class PackApplier
     /// <summary>A pack folder that stands for one map: anything with files in it that is not the shared
     /// Backgrounds folder.</summary>
     private static bool IsMapFolder(GameFolder folder) =>
-        folder.Files.Count > 0 && !folder.Name.Equals(BackgroundsFolder, StringComparison.OrdinalIgnoreCase);
+        folder.Files.Count > 0 && !folder.Name.Equals(AssetPath.BackgroundsFolder, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>What to call a map folder in a counted progress line, or null when the folder is not a catalog map
     /// and so is not one of the n. With no dictionary every folder counts, under its folder name.</summary>
@@ -187,8 +188,6 @@ public static class PackApplier
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(backgrounds.FindFile)
                 .OfType<GameFile>();
-
-    private const string BackgroundsFolder = "Backgrounds";
 
     private static void CopyFolder(GameFolder folder, string gamePath, IProgress<string>? progress, CancellationToken ct, ref int copied, List<FileFailure> failures)
     {

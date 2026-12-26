@@ -37,7 +37,6 @@ public sealed record PictureRenameResult(IReadOnlyList<PictureRename> Renamed, I
 /// <summary>Builds the custom picture list once per scan, off the UI thread, through the scan's own hash cache.</summary>
 public static class CustomPictureLibrary
 {
-    private const string BackgroundsFolder = "Backgrounds";
     private const string JpgExtension = ".jpg";
 
     public static IReadOnlyList<CustomPicture> Build(
@@ -55,7 +54,7 @@ public static class CustomPictureLibrary
             // of the game's own unreferenced backgrounds, not something the user imported. Its hash still counts
             // as pack art, so the game file matching it stays out of the picture list too.
             var isDefault = pack.Name.Equals(DefaultPack.Name, StringComparison.OrdinalIgnoreCase);
-            foreach (var file in Jpgs(pack.FindFolder(BackgroundsFolder)))
+            foreach (var file in Jpgs(pack.FindFolder(AssetPath.BackgroundsFolder)))
             {
                 if (Hash(hashes, file) is not { } hash)
                 {
@@ -74,7 +73,7 @@ public static class CustomPictureLibrary
             }
         }
 
-        foreach (var file in Jpgs(tree.FindFolder(BackgroundsFolder)))
+        foreach (var file in Jpgs(tree.FindFolder(AssetPath.BackgroundsFolder)))
         {
             if (Hash(hashes, file) is not { } hash)
             {

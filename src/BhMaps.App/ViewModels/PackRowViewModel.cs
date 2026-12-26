@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Media;
+using BhMaps.Core.LevelData;
 using BhMaps.Core.Maps;
 using BhMaps.Core.Model;
 using BhMaps.Core.Operations;
@@ -35,9 +36,6 @@ public sealed partial class PackRowViewModel : ObservableObject
     /// sixteen elements per row rather than 67. <see cref="MoreText" /> counts the maps that were given no tile
     /// as well as the ones the strip had no room for, so the number the row shows is the true remainder.</summary>
     public const int MaxPreviews = 16;
-
-    /// <summary>The folder a pack keeps its background images in. Every other folder is a map.</summary>
-    private const string BackgroundsFolder = "Backgrounds";
 
     /// <summary>The last sentence while the eye is off (2.8).</summary>
     private const string HiddenText = "Hidden from lists.";
@@ -176,8 +174,8 @@ public sealed partial class PackRowViewModel : ObservableObject
     /// <summary>What a pack holds: the folders that are maps and the files in Backgrounds. Shared with the pack's
     /// own page, whose subtitle carries the same sentence (3.0).</summary>
     public static (int Maps, int Backgrounds) Counts(Pack pack) => (
-        pack.Folders.Count(f => !f.Name.Equals(BackgroundsFolder, StringComparison.OrdinalIgnoreCase)),
-        pack.FindFolder(BackgroundsFolder)?.Files.Count ?? 0);
+        pack.Folders.Count(f => !f.Name.Equals(AssetPath.BackgroundsFolder, StringComparison.OrdinalIgnoreCase)),
+        pack.FindFolder(AssetPath.BackgroundsFolder)?.Files.Count ?? 0);
 
     /// <summary>The two sentences joined, for the pack's own page, whose subtitle has the width for one line.
     /// The row shows the same two as <see cref="CountsLine" /> and <see cref="StateLine" /> (3.0). Only the

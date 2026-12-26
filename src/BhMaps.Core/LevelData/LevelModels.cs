@@ -161,8 +161,11 @@ public static class AssetPath
         return Path.Combine(assetDir, name);
     }
 
-    /// <summary>Backgrounds live in one shared folder: "BG_Grove.jpg" becomes "Backgrounds\BG_Grove.jpg".</summary>
-    public static string Background(string assetName) => Resolve("Backgrounds", assetName);
+    /// <summary>The one folder every map's background pictures share, in the game and in a pack.</summary>
+    public const string BackgroundsFolder = "Backgrounds";
+
+    /// <summary>"BG_Grove.jpg" becomes "Backgrounds\BG_Grove.jpg".</summary>
+    public static string Background(string assetName) => Resolve(BackgroundsFolder, assetName);
 
     /// <summary>The folder part of a resolved path, or "" when it names no folder.</summary>
     public static string FolderOf(string relativePath) => Path.GetDirectoryName(relativePath) ?? "";

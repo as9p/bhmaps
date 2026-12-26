@@ -64,11 +64,11 @@ public static class PackRenamer
             return false;
         }
 
-        var libraryRoot = WithTrailingSeparator(Path.GetFullPath(libraryPath));
+        var libraryRoot = PackDeleter.WithTrailingSeparator(Path.GetFullPath(libraryPath));
         var packsRootPath = Path.GetFullPath(PackScanner.PacksRoot(libraryPath));
-        var packsRoot = WithTrailingSeparator(packsRootPath);
+        var packsRoot = PackDeleter.WithTrailingSeparator(packsRootPath);
         var source = Path.GetFullPath(packDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var sourceWithSeparator = WithTrailingSeparator(source);
+        var sourceWithSeparator = PackDeleter.WithTrailingSeparator(source);
         if (!sourceWithSeparator.StartsWith(libraryRoot, StringComparison.OrdinalIgnoreCase)
             || sourceWithSeparator.Equals(libraryRoot, StringComparison.OrdinalIgnoreCase)
             || packsRoot.StartsWith(sourceWithSeparator, StringComparison.OrdinalIgnoreCase))
@@ -141,7 +141,4 @@ public static class PackRenamer
         error = "";
         return true;
     }
-
-    private static string WithTrailingSeparator(string path) =>
-        path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
 }

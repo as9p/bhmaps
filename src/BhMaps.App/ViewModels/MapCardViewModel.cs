@@ -81,7 +81,7 @@ public partial class MapCardViewModel : ObservableObject
                     var path = await services.Previews
                         .GetOrRenderAsync(level, MapCompositor.CardWidth, MapCompositor.CardHeight, sources, ct, mode: mode)
                         .ConfigureAwait(false);
-                    return Load(path);
+                    return ThumbnailProvider.Load(path);
                 },
                 ct);
         }
@@ -109,18 +109,5 @@ public partial class MapCardViewModel : ObservableObject
         {
             return null;
         }
-    }
-
-    /// <summary>Decoded whole and frozen off the UI thread, so nothing is read from disk while the card draws.</summary>
-    private static BitmapImage Load(string path)
-    {
-        using var stream = File.OpenRead(path);
-        var bitmap = new BitmapImage();
-        bitmap.BeginInit();
-        bitmap.CacheOption = BitmapCacheOption.OnLoad;
-        bitmap.StreamSource = stream;
-        bitmap.EndInit();
-        bitmap.Freeze();
-        return bitmap;
     }
 }

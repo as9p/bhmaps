@@ -355,9 +355,7 @@ public static class SettingsStore
         return read;
     }
 
-    /// <summary>2.8's hidden packs, as [ "&lt;pack&gt;", ... ]. An entry that is not a string, and a name that is
-    /// empty, is skipped rather than failing the whole file: a hand-edited list costs its own line and nothing
-    /// else.</summary>
+    /// <summary>3.1's dismissed notes, as { "&lt;pack&gt;": count }. An entry that is not a positive count is skipped.</summary>
     private static IReadOnlyDictionary<string, int>? Dismissed(JsonObject obj)
     {
         if (obj["dismissedTransparentNotes"] is not JsonObject notes)
@@ -377,6 +375,9 @@ public static class SettingsStore
         return read;
     }
 
+    /// <summary>2.8's hidden packs, as [ "&lt;pack&gt;", ... ]. An entry that is not a string, and a name that is
+    /// empty, is skipped rather than failing the whole file: a hand-edited list costs its own line and nothing
+    /// else.</summary>
     private static IReadOnlyList<string>? Hidden(JsonObject obj, string key)
     {
         if (obj[key] is not JsonArray names)

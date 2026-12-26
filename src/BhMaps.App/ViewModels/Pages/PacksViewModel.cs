@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Media;
 using BhMaps.App.Services;
 using BhMaps.Core.Imaging;
+using BhMaps.Core.LevelData;
 using BhMaps.Core.Maps;
 using BhMaps.Core.Model;
 using BhMaps.Core.Operations;
@@ -18,9 +19,6 @@ public partial class PacksViewModel : PageViewModel
 {
     /// <summary>Addendum E: the empty library's line. "No packs yet." was the v2 wording and said less.</summary>
     public const string EmptyText = "No packs yet.";
-
-    /// <summary>The folder a pack keeps its background images in. Every other folder is a map.</summary>
-    private const string BackgroundsFolder = "Backgrounds";
 
     /// <summary>What a background is: the game ships every one of its background slots as a JPEG.</summary>
     private const string BackgroundExtension = ".jpg";
@@ -100,7 +98,7 @@ public partial class PacksViewModel : PageViewModel
         // 3.6 P2: a mapArt folder dropped straight into packs\ is a pack called mapArt, which names nothing the
         // owner would recognise. Said once a run and quietly; the pack works as it is.
         if (!_mapArtNoted
-            && snapshot.Packs.Any(p => p.Name.Equals(PackScanner.MapArtFolder, StringComparison.OrdinalIgnoreCase)))
+            && snapshot.Packs.Any(p => p.Name.Equals(PackScanner.MapArtFolderName, StringComparison.OrdinalIgnoreCase)))
         {
             _mapArtNoted = true;
             Shell.Status.Note("mapArt is a pack name; rename it to what the maps are.");
@@ -249,16 +247,15 @@ public partial class PacksViewModel : PageViewModel
         return items;
     }
 
-    /// <summary>The maps the pack touches: the catalog maps it has at least one file for, in catalog order. A
-    /// pack folder that is not a map, such as a theme folder other maps borrow from (spec 4), is not one of
-    /// them, and neither is Backgrounds. The same rule pack detail uses, so a row's strip and the pack's own
-    /// page show the same maps in the same order.</summary>
     private static IReadOnlyList<GameFile> BackgroundFiles(Pack pack) =>
         [
-            .. (pack.FindFolder(BackgroundsFolder)?.Files ?? Array.Empty<GameFile>())
+            .. (pack.FindFolder(AssetPath.BackgroundsFolder)?.Files ?? Array.Empty<GameFile>())
                 .Where(f => Path.GetExtension(f.Name).Equals(BackgroundExtension, StringComparison.OrdinalIgnoreCase)),
         ];
 
+    /// <summary>The maps the pack touches: the catalog maps it has at least one file for, in catalog order. A
+    /// pack folder that is not a map, such as a theme folder other maps borrow from (spec 4), is not one of
+    /// them, and neither is Backgrounds.</summary>
     private static IReadOnlyList<MapEntry> MapsIn(MapCatalog catalog, Pack pack) =>
         [.. catalog.Maps.Where(map => pack.FindFolder(map.FolderName) is { Files.Count: > 0 })];
 

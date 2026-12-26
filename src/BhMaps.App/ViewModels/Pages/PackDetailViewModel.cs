@@ -41,9 +41,6 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
 
     public const string NoCutFromReadOnlyText = "This pack is outside the packs folder, so it is read-only";
 
-    /// <summary>The folder a pack keeps its background images in. Every other folder is a map.</summary>
-    private const string BackgroundsFolder = "Backgrounds";
-
     /// <summary>What a background is: the game ships every one of its background slots as a JPEG.</summary>
     private const string BackgroundExtension = ".jpg";
 
@@ -363,7 +360,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
         var catalog = snapshot.Catalog;
         var name = tile.Map?.DisplayName ?? tile.Caption;
         var relative = tile.PicturePath is { } picture && tile.Map is null
-            ? Path.Combine(PackCopier.BackgroundsFolder, Path.GetFileName(picture))
+            ? Path.Combine(AssetPath.BackgroundsFolder, Path.GetFileName(picture))
             : null;
 
         // Replacing a map removes the files the target holds for it, which need not be the ones the source is
@@ -407,7 +404,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
         var verb = cut ? "Moving" : "Copying";
         var done = cut ? $"{name} moved to {target.Name}" : $"{name} copied to {target.Name}";
         var relative = tile.Map is null && tile.PicturePath is { } picture
-            ? Path.Combine(PackCopier.BackgroundsFolder, Path.GetFileName(picture))
+            ? Path.Combine(AssetPath.BackgroundsFolder, Path.GetFileName(picture))
             : null;
 
         Task Work(IProgress<string> progress, CancellationToken ct) => Task.Run(
@@ -642,7 +639,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
         return Shell.DeleteFromLibraryAsync(
             name,
             pack.Name,
-            PackCopier.Touched(pack, [Path.Combine(PackCopier.BackgroundsFolder, name)]),
+            PackCopier.Touched(pack, [Path.Combine(AssetPath.BackgroundsFolder, name)]),
             () => PackCopier.RemoveBackground(pack, name),
             resets);
     }
@@ -847,7 +844,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
         // .jpg only: the game's backgrounds are all JPEGs, so a PNG in the folder fills no slot and belongs in
         // the transparent-files line instead. A background whose slot a map in the grid already covers is drawn
         // by that map's own tile, so only the orphans get a tile of their own, captioned by file name.
-        foreach (var file in pack.FindFolder(BackgroundsFolder)?.Files ?? Array.Empty<GameFile>())
+        foreach (var file in pack.FindFolder(AssetPath.BackgroundsFolder)?.Files ?? Array.Empty<GameFile>())
         {
             if (!Path.GetExtension(file.Name).Equals(BackgroundExtension, StringComparison.OrdinalIgnoreCase))
             {
@@ -1007,10 +1004,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
                     () => Shell.Services.Previews.GetOrRenderAsync(
                         tile.Map!.BaseLevel, tile.ComposeWidth, tile.ComposeHeight, sources, ct, mode: mode),
                     ct);
-                if (await Task.Run(() => LoadPreview(path), ct) is { } preview)
-                {
-                    return preview;
-                }
+                return await Task.Run(() => ThumbnailProvider.Load(path), ct);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or ArgumentException)
             {
@@ -1021,26 +1015,6 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
         var folder = pack.FindFolder(tile.Map!.FolderName);
         var file = folder is null ? null : ThumbnailProvider.PickRepresentative(folder);
         return file is null ? null : await Shell.Services.Thumbnails.GetAsync(file.FullPath, file.MtimeTicks, ct);
-    }
-
-    /// <summary>Decodes a cached preview at its own size and freezes it, so it can cross to the UI thread.</summary>
-    private static ImageSource? LoadPreview(string path)
-    {
-        try
-        {
-            using var stream = File.OpenRead(path);
-            var bitmap = new BitmapImage();
-            bitmap.BeginInit();
-            bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.StreamSource = stream;
-            bitmap.EndInit();
-            bitmap.Freeze();
-            return bitmap;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or ArgumentException)
-        {
-            return null;
-        }
     }
 
     private void OpenInExplorer(string path)

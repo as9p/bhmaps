@@ -198,7 +198,7 @@ public partial class PlatformEditorViewModel : ObservableObject
         // 3.6 E2: custom platforms go into a pack of their own, so the default is a fresh Custom Pack N. Opened on
         // a pack's own tile, the edit is of that pack and goes back into it; the Default pack is the one
         // exception, because it is the game's own art and Reset reads from it.
-        PackName = PackNames.NextFree(TakenPackNames());
+        PackName = PackNames.NextFree(PackNames.InUse(_services.LibraryPath, PackChoices));
         if (request.Pack is { } ownPack
             && !ownPack.Name.Equals(DefaultPack.Name, StringComparison.OrdinalIgnoreCase)
             && PackChoices.Any(p => p.Equals(ownPack.Name, StringComparison.OrdinalIgnoreCase)))
@@ -2215,7 +2215,7 @@ public partial class PlatformEditorViewModel : ObservableObject
     private async Task AddAsNewAsync()
     {
         var popup = AddAsNewViewModel.ForPlatforms(
-            PackChoices, EffectivePackName, TakenPackNames(), MapsWithPlatforms);
+            PackChoices, EffectivePackName, PackNames.InUse(_services.LibraryPath, PackChoices), MapsWithPlatforms);
         if (!_dialogs.AddAsNew(popup))
         {
             return;
@@ -2239,27 +2239,6 @@ public partial class PlatformEditorViewModel : ObservableObject
         return _sets.Where(s => HasOwnFiles(Path.Combine(packRoot, s.Map.FolderName)))
             .Select(s => s.Map.DisplayName)
             .ToList();
-    }
-
-    /// <summary>Every pack name a new pack must not reuse: the list's, plus folders on disk the snapshot has not
-    /// picked up.</summary>
-    private List<string> TakenPackNames()
-    {
-        var names = PackChoices.ToList();
-        var root = PackScanner.PacksRoot(_services.LibraryPath);
-        try
-        {
-            if (Directory.Exists(root))
-            {
-                names.AddRange(Directory.EnumerateDirectories(root).Select(Path.GetFileName).OfType<string>());
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // An unreadable packs folder leaves the list's names, which is what the editor saves against anyway.
-        }
-
-        return names;
     }
 
     private async Task SaveAsync(bool apply)

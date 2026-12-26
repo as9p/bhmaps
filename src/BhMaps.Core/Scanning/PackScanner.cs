@@ -69,9 +69,6 @@ public static class PackScanner
         return packs.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>3.6 P2: the folder name a pack folder may wrap its content in, matched in any case.</summary>
-    public const string MapArtFolder = "mapArt";
-
     /// <summary>The folder a pack's files live in: packFolder\mapArt when packFolder has that child (any case),
     /// else packFolder itself.</summary>
     public static string ContentRoot(string packFolder)
@@ -80,7 +77,7 @@ public static class PackScanner
         {
             if (Directory.Exists(packFolder)
                 && new DirectoryInfo(packFolder).EnumerateDirectories()
-                    .FirstOrDefault(d => d.Name.Equals(MapArtFolder, StringComparison.OrdinalIgnoreCase)) is { } child)
+                    .FirstOrDefault(d => d.Name.Equals(MapArtFolderName, StringComparison.OrdinalIgnoreCase)) is { } child)
             {
                 return child.FullName;
             }

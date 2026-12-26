@@ -195,7 +195,7 @@ public sealed partial class CustomPictureTileViewModel : PictureTileViewModel
         var undoPaths = copies
             .Where(copy => copy.InLibrary)
             .SelectMany(copy => copy.Pack is { } pack
-                ? PackCopier.Touched(pack, [Path.Combine(PackCopier.BackgroundsFolder, Path.GetFileName(copy.Path))])
+                ? PackCopier.Touched(pack, [Path.Combine(AssetPath.BackgroundsFolder, Path.GetFileName(copy.Path))])
                 : [Path.GetRelativePath(libraryPath, copy.Path)])
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();

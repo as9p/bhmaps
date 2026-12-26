@@ -1,3 +1,4 @@
+using BhMaps.Core.LevelData;
 using BhMaps.Core.Model;
 
 namespace BhMaps.Core.Operations;
@@ -13,8 +14,6 @@ public sealed record ResetOutcome(int Restored, int Deleted, IReadOnlyList<FileF
 /// <summary>Resets game art to default. The Default pack is the reference; delete-and-regenerate is the fallback when there is none.</summary>
 public static class MapReset
 {
-    private const string BackgroundsFolder = "Backgrounds";
-
     /// <summary>With a Default pack: copy its files for this folder plus its copies of the map's background slots. Without one: delete the folder's png and jpg files so the game regenerates them (v1 behaviour).</summary>
     public static ResetOutcome ResetMap(string gamePath, string folderName, IReadOnlyList<string> backgroundSlots, Pack? defaultPack)
     {
@@ -60,7 +59,7 @@ public static class MapReset
             var gone = new List<FileFailure>();
             foreach (var slot in slots)
             {
-                var reset = GameResetter.ResetFile(gamePath, BackgroundsFolder, slot);
+                var reset = GameResetter.ResetFile(gamePath, AssetPath.BackgroundsFolder, slot);
                 deleted += reset.Deleted;
                 gone.AddRange(reset.Failures);
             }
@@ -70,7 +69,7 @@ public static class MapReset
 
         var restored = 0;
         var failures = new List<FileFailure>();
-        var backgrounds = defaultPack.FindFolder(BackgroundsFolder);
+        var backgrounds = defaultPack.FindFolder(AssetPath.BackgroundsFolder);
         foreach (var slot in slots)
         {
             if (backgrounds?.FindFile(slot) is null)
@@ -78,7 +77,7 @@ public static class MapReset
                 continue;
             }
 
-            var applied = PackApplier.ApplyFile(defaultPack, BackgroundsFolder, slot, gamePath);
+            var applied = PackApplier.ApplyFile(defaultPack, AssetPath.BackgroundsFolder, slot, gamePath);
             restored += applied.Copied;
             failures.AddRange(applied.Failures);
         }

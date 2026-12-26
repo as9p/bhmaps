@@ -61,9 +61,6 @@ public partial class MainViewModel : ObservableObject
     /// starts another.</summary>
     private bool _updateCheckStarted;
 
-    /// <summary>Set when the game data lands while a scan is running, so the rescan it needs happens once the
-    /// busy boundary clears instead of being dropped.</summary>
-
     /// <summary>Whether a game-data read is already running. The game poll can ask twice in a row, and a read
     /// takes longer than one tick.</summary>
     private bool _readingGameData;
@@ -289,7 +286,6 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenUpdate() => CurrentPage = SettingsPage;
 
-    /// <summary>Opens the pack detail page on one pack (spec 7.5).</summary>
     /// <summary>3.2 P1 and P2: the switch's chips, in the order they draw.</summary>
     public static IReadOnlyList<string> PreviewModeChips { get; } = [.. Enum.GetNames<PreviewMode>()];
 
@@ -315,6 +311,7 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Opens the pack detail page on one pack (spec 7.5).</summary>
     public void NavigateToPack(Pack pack)
     {
         PackDetail.Pack = pack;
@@ -659,7 +656,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         var backgrounds = Path.Combine(
-            PackScanner.PackRootFor(Services.LibraryPath, packName), PictureImporter.BackgroundsFolder);
+            PackScanner.PackRootFor(Services.LibraryPath, packName), AssetPath.BackgroundsFolder);
         var pictures = written.Select(name => Path.Combine(backgrounds, name)).ToList();
 
         var gamePath = Services.GamePath;
@@ -853,13 +850,13 @@ public partial class MainViewModel : ObservableObject
             ? string.Join(", ", names)
             : $"{string.Join(", ", names.Take(8))}, and {Count(names.Count - 8, "other map")}";
 
-    /// <summary>The body of a write confirm (3.0): the question with the count in it, what the write touches,
-    /// that Undo puts it back, then the maps themselves.</summary>
     /// <summary>A confirm's verb with the thing it acts on named after it, when that name is short enough to
     /// sit on a button. A longer one takes the bare verb: the title already says which one it is, and a button
     /// that wraps is not a button.</summary>
     public static string Verb(string verb, string name) => name.Length <= 20 ? $"{verb} {name}" : verb;
 
+    /// <summary>The body of a write confirm (3.0): the question with the count in it, what the write touches,
+    /// that Undo puts it back, then the maps themselves.</summary>
     public static string ConfirmBody(string question, string effect, IReadOnlyList<string> names) =>
         $"{question} {effect} Undo puts them back.\n\n{NameList(names)}";
 
@@ -900,7 +897,7 @@ public partial class MainViewModel : ObservableObject
                         .Where(m => m.BackgroundSlots.Contains(packOnly.Slot, StringComparer.OrdinalIgnoreCase))
                         .Select(m => m.FolderName)
                         .Distinct(StringComparer.OrdinalIgnoreCase),
-                    PictureImporter.BackgroundsFolder,
+                    AssetPath.BackgroundsFolder,
                 ]);
             }
             else
@@ -1008,7 +1005,7 @@ public partial class MainViewModel : ObservableObject
         foreach (var pack in snapshot.Packs.OrderByDescending(
                      p => p.Name.Equals(BackgroundEditorViewModel.DefaultPackName, StringComparison.OrdinalIgnoreCase)))
         {
-            foreach (var file in pack.FindFolder("Backgrounds")?.Files ?? Array.Empty<GameFile>())
+            foreach (var file in pack.FindFolder(AssetPath.BackgroundsFolder)?.Files ?? Array.Empty<GameFile>())
             {
                 rows.Add(new ChooserRow(
                     Path.GetFileNameWithoutExtension(file.Name), pack.Name, file.FullPath, null));
@@ -1037,8 +1034,8 @@ public partial class MainViewModel : ObservableObject
                      p => !p.IsDiscovered && !p.Name.Equals(exclude.Name, StringComparison.OrdinalIgnoreCase)))
         {
             var maps = snapshot.Catalog.Maps.Count(m => pack.FindFolder(m.FolderName) is { Files.Count: > 0 });
-            var backgrounds = pack.FindFolder(PackCopier.BackgroundsFolder)?.Files.Count ?? 0;
-            var lead = (pack.FindFolder(PackCopier.BackgroundsFolder)?.Files ?? Array.Empty<GameFile>())
+            var backgrounds = pack.FindFolder(AssetPath.BackgroundsFolder)?.Files.Count ?? 0;
+            var lead = (pack.FindFolder(AssetPath.BackgroundsFolder)?.Files ?? Array.Empty<GameFile>())
                 .FirstOrDefault(f => Path.GetExtension(f.Name)
                     .Equals(PackCopier.BackgroundExtension, StringComparison.OrdinalIgnoreCase));
             rows.Add(new ChooserRow(
@@ -1338,7 +1335,7 @@ public partial class MainViewModel : ObservableObject
             .ToList();
         choices.Insert(0, MapSlotChoice.AllMaps);
 
-        foreach (var file in snapshot.Tree.FindFolder("Backgrounds")?.Files ?? Array.Empty<GameFile>())
+        foreach (var file in snapshot.Tree.FindFolder(AssetPath.BackgroundsFolder)?.Files ?? Array.Empty<GameFile>())
         {
             if (!bySlot.ContainsKey(file.Name))
             {
@@ -1457,7 +1454,7 @@ public partial class MainViewModel : ObservableObject
         {
             // The game's Backgrounds folder goes too: WrittenFolders drops it from the list because no row is
             // named after it, but a game write can still have changed the pictures under it.
-            Services.RowThumbnails.Evict([.. writtenFolders!, PictureImporter.BackgroundsFolder]);
+            Services.RowThumbnails.Evict([.. writtenFolders!, AssetPath.BackgroundsFolder]);
         }
         else
         {
@@ -2156,11 +2153,10 @@ public partial class MainViewModel : ObservableObject
         },
     };
 
-    /// <summary>What a failure says (3.0): the operation named as a verb, the reason, and the state things are in.
-    /// The verbs are the ones the app's own labels open with; a label opening with anything else leaves the line to
-    /// the exception's own words, which is all we could honestly say about it.</summary>
-    /// <summary>The strip's line for a failure: what could not be done, why, and that nothing changed. Public
-    /// because the welcome window's own capture runs before this view model exists and says it the same way.</summary>
+    /// <summary>What a failure says (3.0): the operation named as a verb, the reason, and that nothing changed. The
+    /// verbs are the ones the app's own labels open with; a label opening with anything else leaves the line to the
+    /// exception's own words, which is all we could honestly say about it. Public because
+    /// the welcome window's own capture runs before this view model exists and says it the same way.</summary>
     public static string FailureLine(string label, string message)
     {
         var space = label.IndexOf(' ');
@@ -2195,11 +2191,11 @@ public partial class MainViewModel : ObservableObject
 
     private const string NothingChanged = " Nothing changed.";
 
-    /// <summary>After a write that failed once its work had begun: some of it may be on disk, so the failure line
-    /// stops claiming nothing changed and Undo stands beside Retry.</summary>
     /// <summary>The last busy run ended because the game folder went away, which leaves no line of its own.</summary>
     private bool _stoppedByMissingFolder;
 
+    /// <summary>After a write that failed once its work had begun: some of it may be on disk, so the failure line
+    /// stops claiming nothing changed and Undo stands beside Retry.</summary>
     private void SayBrokeOff(string label)
     {
         if (Services.Undo.Latest is null)
@@ -2711,14 +2707,14 @@ public partial class MainViewModel : ObservableObject
         };
     }
 
-    /// <summary>The caller's done fragment with the thumbnail step's own on the end, or the fragment untouched
-    /// when the step wrote nothing. The period between them is settled here for the reason DoneLine settles the
-    /// last one: the page does not decide it.</summary>
     /// <summary>3.7: "{pack} applied to 3 maps, 2 pictures." when an apply copied pack pictures; the line as it
     /// was when it copied none.</summary>
     private static string WithPicturesDone(string doneText, int pictures) =>
         pictures == 0 ? doneText : $"{doneText.TrimEnd('.')}, {Count(pictures, "picture")}.";
 
+    /// <summary>The caller's done fragment with the thumbnail step's own on the end, or the fragment untouched
+    /// when the step wrote nothing. The period between them is settled here for the reason DoneLine settles the
+    /// last one: the page does not decide it.</summary>
     private static string WithThumbnailsDone(string doneText, int thumbnailWrites)
     {
         if (thumbnailWrites == 0)
@@ -2731,9 +2727,6 @@ public partial class MainViewModel : ObservableObject
         return fragment.Length == 0 ? updated : $"{fragment}. {updated}";
     }
 
-    /// <summary>Spec 11: the map folders a write touched, read off the paths it took its undo snapshot of. The
-    /// backgrounds folder is shared by every map rather than owned by one, so it names no map and is left out;
-    /// the callers that write only backgrounds pass the folders themselves.</summary>
     /// <summary>The folders of the maps a set of refresh copies touches, for the done line's count and the rescan.
     /// A copy in the shared Backgrounds folder belongs to every map whose slot it fills, not to a folder called
     /// Backgrounds: counting first path segments would call two slot pictures one map, and one map's platform
@@ -2744,7 +2737,7 @@ public partial class MainViewModel : ObservableObject
         foreach (var copy in copies)
         {
             var top = TopFolder(copy.GameRelativePath);
-            if (top.Equals(PictureImporter.BackgroundsFolder, StringComparison.OrdinalIgnoreCase))
+            if (top.Equals(AssetPath.BackgroundsFolder, StringComparison.OrdinalIgnoreCase))
             {
                 var slot = Path.GetFileName(copy.GameRelativePath);
                 foreach (var map in catalog.Maps)
@@ -2764,13 +2757,16 @@ public partial class MainViewModel : ObservableObject
         return [.. folders];
     }
 
+    /// <summary>Spec 11: the map folders a write touched, read off the paths it took its undo snapshot of. The
+    /// backgrounds folder is shared by every map rather than owned by one, so it names no map and is left out;
+    /// the callers that write only backgrounds pass the folders themselves.</summary>
     private static IReadOnlyList<string> WrittenFolders(IReadOnlyList<string>? undoPaths) =>
         undoPaths is null
             ? []
             : [.. undoPaths
                 .Select(TopFolder)
                 .Where(folder => folder.Length > 0
-                    && !folder.Equals(PictureImporter.BackgroundsFolder, StringComparison.OrdinalIgnoreCase))
+                    && !folder.Equals(AssetPath.BackgroundsFolder, StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>The first folder of a relative path, which for a game file is the map's own folder. "" when the
