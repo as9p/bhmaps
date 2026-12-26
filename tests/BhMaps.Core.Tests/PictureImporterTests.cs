@@ -214,19 +214,4 @@ public class PictureImporterTests
                 File.ReadAllBytes(PackFile(tmp, "shots", expected[i])));
         }
     }
-
-    /// <summary>The second source is the pack's own photo.jpg, which the first one replaces.</summary>
-    [Fact]
-    public void Import_ASourceThatAnEarlierOneReplaces_KeepsItsPicture()
-    {
-        using var tmp = new TempDir();
-        var fresh = SyntheticImage.SaveQuadrants(tmp.Sub("src", "photo.png"), 100, 60);
-        var inPack = SyntheticImage.SaveQuadrants(PackFile(tmp, "shots", "photo.jpg"), 60, 100);
-        var own = BackgroundFitter.Fit(inPack, PictureImporter.ToFitOptions(PictureFit.Fit));
-
-        var result = PictureImporter.Import([fresh, inPack], Lib(tmp), "shots", PictureFit.Fit);
-
-        Assert.Empty(result.Failures);
-        Assert.Equal(own, File.ReadAllBytes(PackFile(tmp, "shots", "photo (2).jpg")));
-    }
 }

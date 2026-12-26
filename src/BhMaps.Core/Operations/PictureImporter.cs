@@ -80,8 +80,7 @@ public static class PictureImporter
             progress?.Report(Path.Combine(AssetPath.BackgroundsFolder, name));
             try
             {
-                // The whole group is read before its first picture is written: a source can be a file of this same
-                // pack that an earlier one is about to replace.
+                // Waits for the whole group, so nothing is read while a file of the same folder is being written.
                 ((IAsyncResult)Task.WhenAll(group)).AsyncWaitHandle.WaitOne();
                 var bytes = group[i % RenderQueue.DefaultThreads].GetAwaiter().GetResult();
                 Directory.CreateDirectory(targetDir);
