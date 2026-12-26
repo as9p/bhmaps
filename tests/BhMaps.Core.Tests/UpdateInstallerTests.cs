@@ -79,6 +79,47 @@ public class UpdateInstallerTests
     }
 
     [Fact]
+    public void Rollback_BringsTheOldVersionBackWhenTheNewExeIsGone()
+    {
+        // A virus scanner that takes the new exe away is one way to a start that fails.
+        using var tmp = new TempDir();
+        var running = tmp.Sub("BhMaps.exe");
+        File.WriteAllText(running + ".old", "running");
+
+        UpdateInstaller.Rollback(tmp.Sub("updates", "new.exe"), running);
+
+        Assert.Equal("running", File.ReadAllText(running));
+        Assert.False(File.Exists(running + ".old"));
+    }
+
+    [Fact]
+    public void Rollback_SaysWhereTheOldVersionIsWhenItCannotGoBack()
+    {
+        using var tmp = new TempDir();
+        var running = tmp.Sub("BhMaps.exe");
+        File.WriteAllText(running, "new");
+        File.WriteAllText(running + ".old", "running");
+        using var locked = new FileStream(running, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var failure = Assert.ThrowsAny<IOException>(() => UpdateInstaller.Rollback(tmp.Sub("updates", "new.exe"), running));
+
+        Assert.Equal(running + ".old", Assert.IsType<OldVersionNotBackException>(failure).OldExe);
+        Assert.Equal("running", File.ReadAllText(running + ".old"));
+    }
+
+    [Fact]
+    public void Rollback_LeavesAnOldVersionTheUserPutBackByHand()
+    {
+        using var tmp = new TempDir();
+        var running = tmp.Sub("BhMaps.exe");
+        File.WriteAllText(running, "running");
+
+        UpdateInstaller.Rollback(tmp.Sub("updates", "new.exe"), running);
+
+        Assert.Equal("running", File.ReadAllText(running));
+    }
+
+    [Fact]
     public void RestartArgs_AddsTheWaitAndDropsAnEarlierOne()
     {
         var args = UpdateInstaller.RestartArgs(["--appdata", @"C:\x", "--after-update", "12"], 345);

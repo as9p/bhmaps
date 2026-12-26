@@ -336,6 +336,10 @@ public partial class SettingsPageViewModel : PageViewModel
         return false;
     }
 
+    /// <summary>A failed update could not put the old version back, so the next press of Update does that first.
+    /// Until then the file this process runs from is the .old one.</summary>
+    private bool _oldNotBack;
+
     /// <summary>The openmacro swap: rename the running exe to .old, move the new one into its place, start it
     /// with --after-update so it waits for this process, and close. Any failure puts both files back and says
     /// why; only then is the release page offered, as the way to update by hand.</summary>
@@ -348,11 +352,19 @@ public partial class SettingsPageViewModel : PageViewModel
 
         try
         {
+            if (_oldNotBack)
+            {
+                // Beside the download that was just checked, not over it: this is the exe that would not start. The next
+                // start deletes every .partial.
+                UpdateInstaller.Rollback(newExe + ".failed.partial", running);
+                _oldNotBack = false;
+            }
+
             UpdateInstaller.Swap(newExe, running);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            SwapFailed(ex.Message, release);
+            SwapFailed(ex.Message, ex as OldVersionNotBackException, release);
             return;
         }
 
@@ -368,30 +380,36 @@ public partial class SettingsPageViewModel : PageViewModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
         {
+            OldVersionNotBackException? notBack = null;
             try
             {
                 UpdateInstaller.Rollback(newExe, running);
             }
-            catch (Exception undo) when (undo is IOException or UnauthorizedAccessException)
+            catch (OldVersionNotBackException undo)
             {
-                Trace.WriteLine($"BhMaps: the update rollback failed: {undo.Message}");
+                notBack = undo;
             }
 
-            SwapFailed(ex.Message, release);
+            SwapFailed(ex.Message, notBack, release);
             return;
         }
 
         Application.Current.MainWindow?.Close();
     }
 
-    private void SwapFailed(string reason, ReleaseInfo release)
+    private void SwapFailed(string reason, OldVersionNotBackException? notBack, ReleaseInfo release)
     {
+        _oldNotBack = notBack is not null;
+        var state = notBack is null
+            ? " BhMaps was left as it was. To update itself it has to run from a folder it can write to, such"
+                + " as Documents or Desktop. Move BhMaps.exe there and press Update again, or get the new version"
+                + " from the release page."
+            : $" Putting the old version back failed too. It is safe as {Path.GetFileName(notBack.OldExe)} in the"
+                + " folder you started BhMaps from. Close BhMaps and rename that file to"
+                + $" {Path.GetFileNameWithoutExtension(notBack.OldExe)}, in place of any file of that name, or get the new version from the release page.";
         var open = Shell.Dialogs.Confirm(
             "Update not installed",
-            reason
-                + " BhMaps was left as it was. To update itself it has to run from a folder it can write to, such"
-                + " as Documents or Desktop. Move BhMaps.exe there and press Update again, or get the new version"
-                + " from the release page.",
+            reason + state,
             "Open release page");
         if (open)
         {

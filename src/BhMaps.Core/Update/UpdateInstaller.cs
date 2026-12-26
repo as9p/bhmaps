@@ -64,17 +64,48 @@ public static class UpdateInstaller
         }
         catch
         {
-            File.Move(oldExe, runningExe);
+            PutBack(runningExe);
             throw;
         }
     }
 
     /// <summary>Undoes a completed swap, for when the new exe would not start: the new exe goes back to where it
-    /// was downloaded and the running one gets its name back.</summary>
+    /// was downloaded and the running one gets its name back. A new exe that is gone, taken by a virus scanner
+    /// for one, does not stop that. Without a .old file the user has put the old version back by hand, and
+    /// nothing is touched.</summary>
     public static void Rollback(string newExe, string runningExe)
     {
-        File.Move(runningExe, newExe, overwrite: true);
-        File.Move(runningExe + OldSuffix, runningExe);
+        if (!File.Exists(runningExe + OldSuffix))
+        {
+            return;
+        }
+
+        try
+        {
+            if (File.Exists(runningExe))
+            {
+                File.Move(runningExe, newExe, overwrite: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new OldVersionNotBackException(runningExe + OldSuffix, ex);
+        }
+
+        PutBack(runningExe);
+    }
+
+    private static void PutBack(string runningExe)
+    {
+        var oldExe = runningExe + OldSuffix;
+        try
+        {
+            File.Move(oldExe, runningExe);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new OldVersionNotBackException(oldExe, ex);
+        }
     }
 
     /// <summary>The arguments the new exe starts with: this run's own, so a development --appdata still applies,
@@ -156,4 +187,10 @@ public static class UpdateInstaller
             // Tried again on the next start.
         }
     }
+}
+
+/// <summary>A failed update that could not be undone either: the version the user had is still at OldExe.</summary>
+public sealed class OldVersionNotBackException(string oldExe, Exception inner) : IOException(inner.Message, inner)
+{
+    public string OldExe { get; } = oldExe;
 }
