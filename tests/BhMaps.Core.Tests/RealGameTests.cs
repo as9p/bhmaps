@@ -10,20 +10,16 @@ namespace BhMaps.Core.Tests;
 /// </summary>
 public class RealGameTests
 {
-    private static string? Root()
+    internal static string? Root()
     {
         var root = Environment.GetEnvironmentVariable("BHMAPS_REAL_GAME");
         return string.IsNullOrWhiteSpace(root) || !Directory.Exists(root) ? null : root;
     }
 
-    [Fact]
+    [RealGameFact]
     public void KeyIsFoundAndAboutOneHundredAndTwentyLevelsParse()
     {
-        if (Root() is not { } root)
-        {
-            return;
-        }
-
+        var root = Root()!;
         var result = LevelDataReader.Read(root, knownKey: null);
 
         Assert.True(result.Available, result.Error);
@@ -31,28 +27,20 @@ public class RealGameTests
         Assert.InRange(result.Model!.Levels.Count, 90, 200);
     }
 
-    [Fact]
+    [RealGameFact]
     public void TheSwfNamesTheGameVersion()
     {
-        if (Root() is not { } root)
-        {
-            return;
-        }
-
+        var root = Root()!;
         var version = GameVersion.Read(Path.Combine(root, "BrawlhallaAir.swf"));
 
         Assert.NotNull(version);
         Assert.Matches(@"^\d+\.\d+$", version);
     }
 
-    [Fact]
+    [RealGameFact]
     public void GroveReadsAsTwilightGrove()
     {
-        if (Root() is not { } root)
-        {
-            return;
-        }
-
+        var root = Root()!;
         var catalog = MapCatalog.Build(LevelDataReader.Read(root, null).Model!);
         var grove = catalog.ByFolder("Grove");
 
@@ -62,14 +50,10 @@ public class RealGameTests
 
     /// <summary>Enigma hangs every one of its unthemed platform images off the Platform element itself except
     /// Platform_Steam2B.png: five draws over four files, measured against the shipped LevelDesc_Enigma.xml.</summary>
-    [Fact]
+    [RealGameFact]
     public void EnigmaCollectsEveryUnthemedPlatformInput()
     {
-        if (Root() is not { } root)
-        {
-            return;
-        }
-
+        var root = Root()!;
         var catalog = MapCatalog.Build(LevelDataReader.Read(root, null).Model!);
         var enigma = catalog.ByFolder("Enigma");
         Assert.NotNull(enigma);
@@ -85,14 +69,10 @@ public class RealGameTests
 
     /// <summary>SmallDragon (Shadowscar Landing) turns six of its drawn pieces on the Asset element itself, the wings
     /// by about 165 degrees, which the compositor has to draw turned.</summary>
-    [Fact]
+    [RealGameFact]
     public void SmallDragonReadsTheRotationOnItsAssets()
     {
-        if (Root() is not { } root)
-        {
-            return;
-        }
-
+        var root = Root()!;
         var level = LevelDataReader.Read(root, null).Model!.Levels.Single(l => l.LevelName == "SmallDragon");
         var turned = MapCompositor.Walk(level).Where(p => p.Asset.Rotation != 0).ToList();
 
@@ -100,17 +80,13 @@ public class RealGameTests
         Assert.Contains(turned, p => p.Asset.AssetName == "Drag_wing_FarBack.png" && p.Asset.Rotation == 167.5);
     }
 
-    [Theory]
+    [RealGameTheory]
     [InlineData("Grove")]
     [InlineData("Blackguard")]
     [InlineData("Enigma")]
     public void RealCompositesHaveANonEmptyPlatformLayer(string folder)
     {
-        if (Root() is not { } root)
-        {
-            return;
-        }
-
+        var root = Root()!;
         var mapArt = Path.Combine(root, "mapArt");
         var catalog = MapCatalog.Build(LevelDataReader.Read(root, null).Model!);
         var map = catalog.ByFolder(folder);
@@ -129,14 +105,10 @@ public class RealGameTests
 
     /// <summary>3.0: the maps only a game mode uses, which the Minigames chip holds and All leaves out. Ten
     /// folders on the real data; every other folder in the mode set is a map a player can also pick.</summary>
-    [Fact]
+    [RealGameFact]
     public void TheMinigameMapsAreTheTenModeOnlyFolders()
     {
-        if (Root() is not { } root)
-        {
-            return;
-        }
-
+        var root = Root()!;
         var catalog = MapCatalog.Build(LevelDataReader.Read(root, null).Model!);
         var minigames = catalog.Maps.Where(MapCatalog.IsMinigame).Select(m => m.FolderName).Order().ToList();
 
@@ -153,4 +125,18 @@ public class RealGameTests
 
         Assert.All(alsoPlayable, m => Assert.False(MapCatalog.IsMinigame(m)));
     }
+}
+
+/// <summary>Reported as skipped, not as passed, on a machine without BHMAPS_REAL_GAME.</summary>
+public sealed class RealGameFactAttribute : FactAttribute
+{
+    internal const string Why = "Set BHMAPS_REAL_GAME to the Brawlhalla folder to run it.";
+
+    public RealGameFactAttribute() => Skip = RealGameTests.Root() is null ? Why : null;
+}
+
+/// <summary><see cref="RealGameFactAttribute"/> for a test with data.</summary>
+public sealed class RealGameTheoryAttribute : TheoryAttribute
+{
+    public RealGameTheoryAttribute() => Skip = RealGameTests.Root() is null ? RealGameFactAttribute.Why : null;
 }

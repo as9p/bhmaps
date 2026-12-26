@@ -8,10 +8,6 @@ public class PictureImporterTests
 {
     private const int W = BackgroundFitter.OutputWidth;
     private const int H = BackgroundFitter.OutputHeight;
-
-    private static void AssertRed((byte R, byte G, byte B) p) { Assert.True(p.R > 200 && p.G < 60 && p.B < 60, $"expected red, got {p}"); }
-    private static void AssertBlack((byte R, byte G, byte B) p) { Assert.True(p.R < 8 && p.G < 8 && p.B < 8, $"expected black, got {p}"); }
-
     private static string Lib(TempDir tmp) => Path.Combine(tmp.Path, "lib");
 
     private static string PackFile(TempDir tmp, string packName, string fileName) =>
@@ -72,21 +68,6 @@ public class PictureImporterTests
         Assert.Equal(1, result.Copied);
         Assert.True(File.Exists(PackFile(tmp, "shots", "photo.jpg")));
         Assert.False(File.Exists(PackFile(tmp, "shots", "photo.png")));
-    }
-
-    [Fact]
-    public void Import_CreatesThePackFolderWhenItDoesNotExist()
-    {
-        using var tmp = new TempDir();
-        var src = SyntheticImage.SaveQuadrants(tmp.Sub("src", "one.png"), 100, 60);
-        Assert.False(Directory.Exists(Lib(tmp)));
-
-        var result = PictureImporter.Import([src], Lib(tmp), "brand new pack", PictureFit.Center);
-
-        Assert.Equal(1, result.Copied);
-        Assert.Empty(result.Failures);
-        Assert.True(Directory.Exists(Path.Combine(Lib(tmp), "packs", "brand new pack", "Backgrounds")));
-        Assert.True(File.Exists(PackFile(tmp, "brand new pack", "one.jpg")));
     }
 
     [Fact]

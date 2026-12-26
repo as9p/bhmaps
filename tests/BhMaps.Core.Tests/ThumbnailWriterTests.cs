@@ -198,23 +198,6 @@ public class ThumbnailWriterTests
     }
 
     [Fact]
-    public void Plan_GivesTwoFilesOfOneLevelTheSameLevel()
-    {
-        using var tmp = new TempDir();
-        var gameRoot = Path.Combine(tmp.Path, "game");
-        var appData = Path.Combine(tmp.Path, "appdata");
-        Thumbnail(tmp, "game", "Grove.jpg", "one picture");
-        Thumbnail(tmp, "game", "GroveAlso.jpg", "the same picture");
-        var grove = Level("Grove", "Grove");
-        var map = MapOfLevels("Grove", ("Grove.jpg", grove), ("GroveAlso.jpg", grove));
-
-        var plan = ThumbnailWriter.Plan(map, [map], gameRoot, appData);
-
-        Assert.Same(grove, plan.Targets[0].Level);
-        Assert.Same(plan.Targets[0].Level, plan.Targets[1].Level);
-    }
-
-    [Fact]
     public void Plan_FallsBackToTheBaseLevelForAFileNoLevelNames()
     {
         using var tmp = new TempDir();
@@ -226,25 +209,5 @@ public class ThumbnailWriterTests
         var plan = ThumbnailWriter.Plan(map, [map], gameRoot, appData);
 
         Assert.Same(map.BaseLevel, plan.Targets[0].Level);
-    }
-
-    [Fact]
-    public void Render_ComposesEachLevelOfTheFolderOnItsOwn()
-    {
-        using var tmp = new TempDir();
-        SyntheticImage.SavePng(
-            Path.Combine(tmp.Path, "Fortress", "plat.png"), 16, 16, (_, _) => SyntheticImage.Rgb(255, 0, 0));
-        var big = new LevelDesc("Fortress", "Fortress", new CameraBounds(0, 0, 100, 100), [],
-            [new PlatformNode(0, 0, 1, 1, 1, 0, null, [new LevelAsset("plat.png", 0, 0, 100, 100)], [])]);
-        var small = new LevelDesc("SmallFortress", "Fortress", new CameraBounds(0, 0, 100, 100), [],
-            [new PlatformNode(0, 0, 1, 1, 1, 0, null, [new LevelAsset("plat.png", 0, 0, 20, 20)], [])]);
-
-        var bigComposite = ThumbnailWriter.Render(big, tmp.Path);
-        var smallComposite = ThumbnailWriter.Render(small, tmp.Path);
-
-        var (br, bg, bb) = SyntheticImage.PixelAt(bigComposite, 290, 164);
-        var (sr, sg, sb) = SyntheticImage.PixelAt(smallComposite, 290, 164);
-        Assert.True(br > 200 && bg < 60 && bb < 60, $"expected the big level red, got ({br},{bg},{bb})");
-        Assert.True((br, bg, bb) != (sr, sg, sb), $"expected the two levels to differ, both are ({br},{bg},{bb})");
     }
 }

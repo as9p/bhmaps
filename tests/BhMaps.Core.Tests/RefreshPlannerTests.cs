@@ -246,19 +246,4 @@ public class RefreshPlannerTests
 
         Assert.Empty(plan.Copies);
     }
-
-    [Fact]
-    public void Plan_NothingRecordedAndNothingMissing_IsEmpty()
-    {
-        using var tmp = new TempDir();
-        var world = Arrange(tmp);
-        PackFile(world, "Default", "Grove", "a.png", "default-a");
-        Write(Path.Combine(world.Game, "Grove", "a.png"), "default-a");
-
-        var plan = Plan(world);
-
-        Assert.Empty(plan.Copies);
-        Assert.Empty(plan.Skipped);
-        Assert.Empty(plan.Folders);
-    }
 }

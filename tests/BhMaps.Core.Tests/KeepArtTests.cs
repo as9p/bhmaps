@@ -3,7 +3,9 @@ using BhMaps.App.ViewModels.Pages;
 using BhMaps.Core.Model;
 using BhMaps.Core.Operations;
 using BhMaps.Core.Packs;
+using BhMaps.Core.Scanning;
 using BhMaps.Core.Tests.Helpers;
+using CommunityToolkit.Mvvm.Input;
 
 namespace BhMaps.Core.Tests;
 
@@ -320,4 +322,241 @@ public class KeepArtTests
 
                 Assert.Equal("older export", File.ReadAllText(Path.Combine(target, "Mine", "Grove", "a.png")));
             });
+
+    /// <summary>Every file under a folder with its text, so "nothing changed" is one comparison.</summary>
+    private static SortedDictionary<string, string> Files(string root) =>
+        new(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .ToDictionary(f => Path.GetRelativePath(root, f), File.ReadAllText));
+
+    /// <summary>The file held so nothing else can read it, once the page has done its own reading.</summary>
+    private static async Task<FileStream> HoldAsync(string path)
+    {
+        for (var tries = 0; ; tries++)
+        {
+            try
+            {
+                return File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            }
+            catch (IOException) when (tries < 250)
+            {
+                await Task.Delay(20);
+            }
+        }
+    }
+
+    private static PackDetailViewModel OpenPack(AppHarness app, string name)
+    {
+        var page = app.Shell.PackDetail;
+        page.Pack = Named(app, name);
+        page.Refresh(app.Shell.Snapshot!);
+        return page;
+    }
+
+    private static PackTileViewModel GroveTile(PackDetailViewModel page) =>
+        page.Items.Single(t => t.Map?.FolderName == "Grove");
+
+    /// <summary>Mine holds the map Grove with a remembered edit, Theirs holds other art for it.</summary>
+    private static void TwoPacks(AppHarness app)
+    {
+        Directory.CreateDirectory(app.InGame("Grove"));
+        new FakeGameTree(app.InPack("Mine")).File("Grove", "a.png", "mine-a").File("Backgrounds", Slot, "mine-bg");
+        new FakeGameTree(app.InPack("Theirs")).File("Grove", "a.png", "their-a").File("Grove", "own.png", "their-own");
+        var record = new BackgroundEditRecord();
+        record.Set(Background, new BackgroundSlotEntry { Picture = "sunset.jpg" });
+        record.Save(app.InPack("Mine"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ResetAllComesBackWithUndo(bool withDefaultPack) =>
+        AppHarness.Run(
+            app =>
+            {
+                new FakeGameTree(app.Game).File("Grove", "a.png", "custom").File("Backgrounds", Slot, "custom-bg");
+                if (withDefaultPack)
+                {
+                    new FakeGameTree(app.InPack("Default")).File("Grove", "a.png", "game").File("Grove", "b.png", "game-b");
+                }
+            },
+            async app =>
+            {
+                var before = Files(app.Game);
+
+                await app.Shell.Maps.ResetAllCommand.ExecuteAsync(null);
+                Assert.NotEqual(before, Files(app.Game));
+                await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+                Assert.Equal(before, Files(app.Game));
+            });
+
+    [Fact]
+    public void ApplyingAPackComesBackWithUndo() =>
+        AppHarness.Run(
+            app =>
+            {
+                TwoPacks(app);
+                new FakeGameTree(app.Game).File("Grove", "a.png", "custom").File("Backgrounds", Slot, "custom-bg");
+            },
+            async app =>
+            {
+                var before = Files(app.Game);
+                var grove = app.Shell.Snapshot!.Catalog.Maps.Single(m => m.FolderName == "Grove");
+
+                await app.Shell.Maps.ApplyPackToAsync([grove], Named(app, "Theirs"));
+                Assert.Equal("their-own", File.ReadAllText(app.InGame("Grove", "own.png")));
+                await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+                Assert.Equal(before, Files(app.Game));
+            });
+
+    [Fact]
+    public void DeletingAMapFromAPackAsksFirstAndComesBackWithUndo() =>
+        AppHarness.Run(
+            TwoPacks,
+            async app =>
+            {
+                var before = Files(app.InPack("Mine"));
+                var tile = GroveTile(OpenPack(app, "Mine"));
+                app.Shell.PackDetail.BuildTileMenu(tile);
+                var delete = (IAsyncRelayCommand)tile.MenuItems.Single(i => i.IsDestructive).Command!;
+
+                app.Dialogs.ConfirmAnswer = _ => false;
+                await delete.ExecuteAsync(null);
+                Assert.Equal(before, Files(app.InPack("Mine")));
+
+                app.Dialogs.ConfirmAnswer = _ => true;
+                await delete.ExecuteAsync(null);
+                Assert.False(File.Exists(app.InPack("Mine", "Grove", "a.png")));
+                Assert.False(File.Exists(app.InPack("Mine", Background)));
+                await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+                Assert.Equal(before, Files(app.InPack("Mine")));
+            });
+
+    /// <summary>A replace removes the target's art before it copies, so a source that cannot be read leaves the target
+    /// with neither until Undo.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AReplaceThatCannotReadItsSourceComesBackWithUndo(bool cut) =>
+        AppHarness.Run(
+            TwoPacks,
+            async app =>
+            {
+                var before = Files(app.InPack("Theirs"));
+                var source = Files(app.InPack("Mine"));
+                var tile = GroveTile(OpenPack(app, "Mine"));
+
+                using (await HoldAsync(app.InPack("Mine", "Grove", "a.png")))
+                {
+                    await app.Shell.PackDetail.PasteIntoAsync(Named(app, "Mine"), tile, cut, Named(app, "Theirs"));
+                }
+
+                Assert.Single(app.Dialogs.Failures);
+                Assert.False(File.Exists(app.InPack("Theirs", "Grove", "own.png")));
+                await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+                Assert.Equal(before, Files(app.InPack("Theirs")));
+                Assert.Equal(source, Files(app.InPack("Mine")));
+            });
+
+    [Fact]
+    public void MovingAMapOverAnotherAsksFirstAndComesBackWithUndo() =>
+        AppHarness.Run(
+            TwoPacks,
+            async app =>
+            {
+                var before = Files(app.Library);
+                var tile = GroveTile(OpenPack(app, "Mine"));
+
+                app.Dialogs.ConfirmAnswer = _ => false;
+                await app.Shell.PackDetail.PasteIntoAsync(Named(app, "Mine"), tile, true, Named(app, "Theirs"));
+                Assert.Equal(before, Files(app.Library));
+
+                app.Dialogs.ConfirmAnswer = _ => true;
+                await app.Shell.PackDetail.PasteIntoAsync(Named(app, "Mine"), tile, true, Named(app, "Theirs"));
+                Assert.Equal("mine-a", File.ReadAllText(app.InPack("Theirs", "Grove", "a.png")));
+                Assert.False(File.Exists(app.InPack("Mine", "Grove", "a.png")));
+                await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+                Assert.Equal(before, Files(app.Library));
+            });
+
+    /// <summary>Replacing a map with itself would delete it first and then find nothing to copy.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PastingAMapIntoItsOwnPackChangesNothing(bool cut) =>
+        AppHarness.Run(
+            TwoPacks,
+            async app =>
+            {
+                var before = Files(app.Library);
+                var tile = GroveTile(OpenPack(app, "Mine"));
+
+                await app.Shell.PackDetail.PasteIntoAsync(Named(app, "Mine"), tile, cut, Named(app, "Mine"));
+
+                Assert.Equal(before, Files(app.Library));
+            });
+
+    /// <summary>A move deletes the source only once the copy is in place.</summary>
+    [Fact]
+    public void AMovedPictureLeavesItsPackOnlyWhenItArrived()
+    {
+        using var tmp = new TempDir();
+        new FakeGameTree(tmp.Sub("packs", "Mine")).File("Backgrounds", Slot, "mine-bg");
+        new FakeGameTree(tmp.Sub("packs", "Theirs")).File("Backgrounds", Slot, "their-bg");
+        var packs = PackScanner.ScanAll(tmp.Path);
+        var (mine, theirs) = (packs.Single(p => p.Name == "Mine"), packs.Single(p => p.Name == "Theirs"));
+        var (from, to) = (Path.Combine(mine.FullPath, Background), Path.Combine(theirs.FullPath, Background));
+
+        Assert.True(PackCopier.MoveFile(mine, theirs, Background, replace: false).Skipped);
+        Assert.Equal("mine-bg", File.ReadAllText(from));
+
+        using (File.Open(to, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Single(PackCopier.MoveFile(mine, theirs, Background, replace: true).Failures);
+        }
+
+        Assert.Equal("mine-bg", File.ReadAllText(from));
+        Assert.Equal("their-bg", File.ReadAllText(to));
+
+        Assert.Empty(PackCopier.MoveFile(mine, theirs, Background, replace: true).Failures);
+        Assert.Equal("mine-bg", File.ReadAllText(to));
+        Assert.False(File.Exists(from));
+    }
+
+    /// <summary>A game folder emptied by a repair or an uninstall must not cost the user the copy of the game's art
+    /// that every reset reads.</summary>
+    [Fact]
+    public void CapturingAnEmptyGameFolderKeepsTheOldDefaultPack()
+    {
+        using var tmp = new TempDir();
+        Directory.CreateDirectory(tmp.Sub("game", "Grove"));
+        new FakeGameTree(tmp.Sub("lib", "packs", DefaultPack.Name)).File("Grove", "a.png", "game-a");
+        var before = Files(tmp.Sub("lib"));
+
+        Assert.NotEmpty(DefaultPack.Capture(tmp.Sub("game"), tmp.Sub("lib")).Failures);
+
+        Assert.Equal(before, Files(tmp.Sub("lib")));
+    }
+
+    [Theory]
+    [InlineData("Other")]
+    [InlineData("MINE")]
+    public void RenamingAPackThatIsInUseLeavesItWhole(string newName)
+    {
+        using var tmp = new TempDir();
+        new FakeGameTree(tmp.Sub("packs", "Mine")).File("Grove", "a.png", "a").File("Grove", "b.png", "b");
+        var before = Files(tmp.Path);
+
+        using (File.Open(tmp.Sub("packs", "Mine", "Grove", "a.png"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.False(PackRenamer.TryRename(tmp.Path, "Mine", newName, out var error));
+            Assert.NotEmpty(error);
+        }
+
+        Assert.Equal(before, Files(tmp.Path));
+    }
 }

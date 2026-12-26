@@ -24,29 +24,6 @@ public class ReleaseCheckerTests
         Assert.Equal("Pack tile menus, copy and move, auto-update.", release.Body);
     }
 
-    [Fact]
-    public void Parse_TakesTheSelfContainedExeNotTheZip()
-    {
-        var release = ReleaseChecker.Parse(UpdateSamples.LatestJson);
-
-        Assert.NotNull(release);
-        Assert.EndsWith("bhmaps.exe", release!.ExeUrl);
-        Assert.Equal("bhmaps.exe", ReleaseChecker.ExeName);
-    }
-
-    [Fact]
-    public void Parse_ReadsTheFrameworkDependentZipToo()
-    {
-        var release = ReleaseChecker.Parse(UpdateSamples.LatestJson);
-
-        Assert.NotNull(release);
-        Assert.Equal(
-            "https://github.com/as9p/bhmaps/releases/download/v2.6.0/bhmaps-dotnet.zip",
-            release!.ZipUrl);
-        Assert.Equal(3145728, release.ZipSize);
-        Assert.Equal("bhmaps-dotnet.zip", ReleaseChecker.ZipName);
-    }
-
     [Theory]
     [InlineData(UpdateBuild.SelfContained, "bhmaps.exe", 141557760)]
     [InlineData(UpdateBuild.FrameworkDependent, "bhmaps-dotnet.zip", 3145728)]

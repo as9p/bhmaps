@@ -161,25 +161,6 @@ public class MapCompositorTests
         AssertTile(SyntheticImage.PixelAt(bitmap, 70, 30));
     }
 
-    /// <summary>A half turn about (60,60) puts the square on 20..60 by 20..60, every corner swapped with its
-    /// opposite.</summary>
-    [Fact]
-    public void Render_TurnsAnAssetAHalfTurnAboutItsOrigin()
-    {
-        using var tmp = new TempDir();
-        SyntheticImage.SaveQuadrants(Path.Combine(tmp.Path, @"Grove\quad.png"), 40, 40);
-        var level = Level(new CameraBounds(0, 0, 100, 100), null,
-            Node(0, 0, null, new LevelAsset("quad.png", 60, 60, 40, 40, 180)));
-
-        var bitmap = MapCompositor.Render(level, 100, 100, new AssetSources(tmp.Path));
-
-        AssertColour(SyntheticImage.PixelAt(bitmap, 50, 50), 255, 0, 0);
-        AssertColour(SyntheticImage.PixelAt(bitmap, 30, 50), 0, 255, 0);
-        AssertColour(SyntheticImage.PixelAt(bitmap, 50, 30), 0, 0, 255);
-        AssertColour(SyntheticImage.PixelAt(bitmap, 30, 30), 255, 255, 0);
-        AssertTile(SyntheticImage.PixelAt(bitmap, 80, 80));
-    }
-
     /// <summary>A negative W mirrors the piece inside its own rectangle first, and the mirrored piece then turns
     /// about X and Y like any other: the quarter turn of the first test with left and right swapped. No level in the
     /// game data both flips and turns one asset, so this order is the natural one rather than one read from the

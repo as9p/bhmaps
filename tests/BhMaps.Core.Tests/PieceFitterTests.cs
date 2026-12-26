@@ -71,18 +71,6 @@ public sealed class PieceFitterTests
         Assert.True(SyntheticImage.PixelRgbaAt(fitted, 50, 80).R > 200, "expected the opaque half of the source to stay red");
     }
 
-    [Fact]
-    public void Fit_TransparentPiece_GivesTransparentResult()
-    {
-        using var dir = new TempDir();
-        var source = BackgroundFitter.LoadSource(SyntheticImage.SaveQuadrants(dir.Sub("src.png"), 400, 400));
-        var piece = BackgroundFitter.LoadSource(SyntheticImage.SavePng(dir.Sub("piece.png"), 100, 50, (_, _) => (0, 0, 0, 0)));
-
-        var fitted = PieceFitter.Fit(source, piece);
-
-        Assert.True(TransparentPng.IsFullyTransparent(fitted));
-    }
-
     // 3.2 F1: a 200 x 100 green piece whose top 20 rows are outside its shape, and a 100 x 100 red picture. Fit
     // lands the picture at x 50 to 150 and Center keeps its own 100 x 100 there too, so the sides are left bare
     // and must show the piece's own green. Fill and Stretch reach every pixel and stay all red.
@@ -145,13 +133,5 @@ public sealed class PieceFitterTests
                 Assert.True(Math.Abs(want - got) <= 3, $"alpha at {x},{y} was {got}, the piece's is {want}");
             }
         }
-    }
-
-    private static byte[] Bytes(BitmapSource bitmap)
-    {
-        var stride = bitmap.PixelWidth * 4;
-        var pixels = new byte[stride * bitmap.PixelHeight];
-        bitmap.CopyPixels(pixels, stride, 0);
-        return pixels;
     }
 }

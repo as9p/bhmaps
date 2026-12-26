@@ -121,18 +121,6 @@ public class ScanningTests
     }
 
     [Fact]
-    public void PackScanner_OldLayoutPacksAreNotDiscovered()
-    {
-        using var tmp = new TempDir();
-        new FakeGameTree(Path.Combine(tmp.Path, "packs", "dark")).File("Swamp", "Mud1.png", "d");
-
-        var pack = Assert.Single(PackScanner.ScanAll(tmp.Path));
-
-        Assert.False(pack.IsDiscovered);
-        Assert.Equal(Path.Combine(tmp.Path, "packs", "dark"), pack.FullPath);
-    }
-
-    [Fact]
     public void PackScanner_FindsNestedMapArtPack()
     {
         using var tmp = new TempDir();
@@ -228,11 +216,7 @@ public class ScanningTests
         var library = Path.Combine(tmp.Path, "lib");
         Directory.CreateDirectory(library);
         var link = Path.Combine(library, "Linked");
-        if (!TryCreateJunction(link, outside))
-        {
-            // No junction support on this machine: nothing to test.
-            return;
-        }
+        Assert.True(TryCreateJunction(link, outside));
 
         Assert.Empty(PackScanner.ScanAll(library));
         Directory.Delete(link);

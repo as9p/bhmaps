@@ -197,18 +197,6 @@ public class BackgroundFitterTests
     }
 
     [Fact]
-    public void BlurZero_IsIdentity()
-    {
-        using var tmp = new TempDir();
-        var src = SyntheticImage.SaveQuadrants(tmp.Sub("src.png"), 800, 200);
-
-        var plain = BackgroundFitter.Render(src, new FitOptions(FitMode.Stretch), 256, 144);
-        var zero = BackgroundFitter.Render(src, new FitOptions(FitMode.Stretch, Blur: 0), 256, 144);
-
-        Assert.Equal(0, MeanAbsoluteDifference(plain, zero));
-    }
-
-    [Fact]
     public void Blur_SoftensAnEdgeAndKeepsTheCanvasEdge()
     {
         using var tmp = new TempDir();

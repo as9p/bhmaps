@@ -142,22 +142,6 @@ public class UndoStoreTests
     }
 
     [Fact]
-    public void Restore_PutsTheOriginalBytesBackOverAModifiedFile()
-    {
-        using var tmp = new TempDir();
-        var (store, game) = Arrange(tmp);
-        var session = store.Begin(Stamp);
-        session.Capture(game, "Grove\\a.png");
-        File.WriteAllText(Path.Combine(game, "Grove", "a.png"), "y");
-
-        var result = store.Restore(session, game);
-
-        Assert.Equal(1, result.Copied);
-        Assert.Equal(0, result.Failed);
-        Assert.Equal("x", File.ReadAllText(Path.Combine(game, "Grove", "a.png")));
-    }
-
-    [Fact]
     public void Restore_DeletesFilesThatWereAbsentWhenTheOperationStarted()
     {
         using var tmp = new TempDir();

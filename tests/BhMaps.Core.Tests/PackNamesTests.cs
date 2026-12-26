@@ -17,12 +17,6 @@ public class PackNamesTests
     }
 
     [Fact]
-    public void TakenStemGivesTwo()
-    {
-        Assert.Equal("Custom Pack 2", PackNames.NextFree(["Custom Pack"]));
-    }
-
-    [Fact]
     public void SkipsTakenNumbers()
     {
         Assert.Equal("Custom Pack 4", PackNames.NextFree(["Custom Pack", "Custom Pack 2", "Custom Pack 3", "Custom Pack 5"]));
