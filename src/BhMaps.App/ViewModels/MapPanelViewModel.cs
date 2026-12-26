@@ -681,7 +681,7 @@ public partial class MapPanelViewModel : ObservableObject
     }
 
     /// <summary>Every composite goes through the preview cache, never MapCompositor.Render: the cache queues the
-    /// render on the one STA thread and keeps the result. Null when the picture could not be drawn.</summary>
+    /// render on a render thread and keeps the result. Null when the picture could not be drawn.</summary>
     private async Task<ImageSource?> ComposeAsync(
         LevelDesc level, int width, int height, string? packRoot, string? backgroundPath, CancellationToken ct,
         PreviewMode mode = PreviewMode.Both)

@@ -127,20 +127,19 @@ public partial class PacksViewModel : PageViewModel
         }
     }
 
-    /// <summary>The lead, then the strip left to right, one at a time, so the single render thread works down
+    /// <summary>The lead, then the strip left to right, a few at a time, so the render threads work down
     /// the list in the order the eye does. Fire and forget, like PackDetailViewModel.Load.</summary>
     private async void Load(PackRowViewModel row, CancellationToken ct)
     {
         try
         {
             row.Lead = await LeadAsync(row, ct);
-            foreach (var tile in row.Previews)
-            {
-                ct.ThrowIfCancellationRequested();
-                tile.Preview = tile.Map is { } map
+            await InOrder.LoadAsync(
+                [.. row.Previews],
+                async tile => tile.Preview = tile.Map is { } map
                     ? await ComposeAsync(row.Pack, map, ct)
-                    : await Shell.Services.RowThumbnails.GetAsync(tile.PicturePath ?? "", ct);
-            }
+                    : await Shell.Services.RowThumbnails.GetAsync(tile.PicturePath ?? "", ct),
+                ct);
         }
         catch (OperationCanceledException)
         {
@@ -164,7 +163,7 @@ public partial class PacksViewModel : PageViewModel
     }
 
     /// <summary>One map with the pack's own files over it, through the preview cache so the render is queued on
-    /// the one STA thread and kept on disk, and then through the shared decode cache so the same file never
+    /// a render thread and kept on disk, and then through the shared decode cache so the same file never
     /// decodes twice. AssetSources takes the pack second, which means the pack's background when it ships one
     /// and the game's otherwise: what the pack looks like in game (addendum E). A composite that cannot be drawn
     /// falls back to a plain file tile; it is a picture, never an error dialog.</summary>
