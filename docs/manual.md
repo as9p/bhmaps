@@ -23,7 +23,7 @@ Faster, a smaller download, and fixes for several ways to lose a picture or an e
 - **Retry** after a write that broke off keeps the pictures from before the first try.
 - **What the editors remember** for a pack is no longer written over while its file is in use. A damaged file is kept as a copy ending in `.damaged`.
 - **Export** asks before it writes over a folder of the same name.
-- **A failed update** brings the old version back, also when a virus scanner took the new one. This helps from the next update on: the step to 3.12.0 is still done by the version you have.
+- **A failed update** brings the old version back, also when a virus scanner took the new one. This helps from the next update on: the step to 3.12.0 is still done by the version you have. Should `BhMaps.exe` be missing after it, rename `BhMaps.exe.old` in the same folder to `BhMaps.exe` and you have your old version back.
 
 ## What is new in 3.11.4
 
