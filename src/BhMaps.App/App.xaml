@@ -8,7 +8,6 @@
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="Assets/BackgroundsTile.xaml" />
         <ResourceDictionary Source="Theme/Fonts.xaml" />
         <ResourceDictionary Source="Theme/Tokens.xaml" />
         <ResourceDictionary Source="Theme/Icons.xaml" />

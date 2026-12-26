@@ -17,7 +17,7 @@ public static class SettingsStore
     /// Load would carry it into <see cref="AppSettings.Unknown"/> and Save would write it straight back.</summary>
     private static readonly string[] KnownKeys =
     [
-        "gamePath", "libraryPath", "firstRunDone", "mapsTileSize", "backgroundsTileSize", "packTileSize",
+        "gamePath", "libraryPath", "mapsTileSize", "backgroundsTileSize", "packTileSize",
         "platformsTileSize",
         // The 2.1 to 2.8 zoom keys. 3.0 reads each one once, as the tile size nearest to it, and stops writing
         // them; like the two keys below they have to stay known, or Save would carry them back as unknown.
@@ -27,6 +27,8 @@ public static class SettingsStore
         // 3.0 writes the game's map-select thumbnails always, so the 2.5 switch is read no more and written no
         // more; it stays known so an old file's copy of it is dropped rather than carried back.
         "writeGameThumbnails",
+        // Written up to 3.11 and read by nothing.
+        "firstRunDone",
         "checkForUpdates", "lastUpdateCheck", "dismissedUpdate", "hiddenPacks",
         "myBackgroundsMigrated", "showGuides", "hiddenGuides",
         "dismissedTransparentNotes",
@@ -93,7 +95,6 @@ public static class SettingsStore
         return new AppSettings(
             Str(obj, "gamePath") is { Length: > 0 } g ? g : AppSettings.DefaultGamePath,
             Str(obj, "libraryPath") is { Length: > 0 } l ? l : AppSettings.DefaultLibraryPath,
-            Bool(obj, "firstRunDone"),
             Tile(obj, "mapsTileSize", mapsZoom, FromGridZoom),
 
             // Addendum B: Backgrounds is a rows page, so its 2.8 value was a thumbnail height under its own key.
@@ -125,7 +126,6 @@ public static class SettingsStore
         {
             ["gamePath"] = settings.GamePath,
             ["libraryPath"] = settings.LibraryPath,
-            ["firstRunDone"] = settings.FirstRunDone,
             ["mapsTileSize"] = Name(settings.MapsTileSize),
             ["backgroundsTileSize"] = Name(settings.BackgroundsTileSize),
             ["packTileSize"] = Name(settings.PackTileSize),
@@ -330,10 +330,6 @@ public static class SettingsStore
             obj[key]!.GetValue<string>(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var stamp)
             ? stamp
             : null;
-
-    /// <summary><paramref name="fallback"/> when the key is absent or holds anything other than a JSON integer.</summary>
-    private static int Int(JsonObject obj, string key, int fallback) =>
-        obj[key] is JsonValue value && value.TryGetValue<int>(out var i) ? i : fallback;
 
     /// <summary>Spec 8's last-applied stamps, as { "&lt;pack&gt;": "&lt;round-trip date&gt;" }. An entry whose value is not
     /// a date this version can read is skipped rather than failing the whole file: a hand-edited stamp costs its

@@ -161,27 +161,6 @@ public class ThumbnailWriterTests
     }
 
     [Fact]
-    public void RestoreAll_CopiesBackAndDeletesTheCopies()
-    {
-        using var tmp = new TempDir();
-        var a = Thumbnail(tmp, "game", "A.jpg", "ours a");
-        var b = Thumbnail(tmp, "game", "B.jpg", "ours b");
-        var originals = Path.Combine(tmp.Path, "appdata", "thumbnails-original");
-        Directory.CreateDirectory(originals);
-        File.WriteAllText(Path.Combine(originals, "A.jpg"), "game a");
-        File.WriteAllText(Path.Combine(originals, "B.jpg"), "game b");
-        var thumbnails = Path.GetDirectoryName(a)!;
-
-        Assert.Equal(new[] { "A.jpg", "B.jpg" }, ThumbnailWriter.KeptOriginals(originals));
-        var written = ThumbnailWriter.RestoreAll(originals, thumbnails);
-
-        Assert.Equal(new[] { "A.jpg", "B.jpg" }, written);
-        Assert.Equal("game a", File.ReadAllText(a));
-        Assert.Equal("game b", File.ReadAllText(b));
-        Assert.Empty(Directory.GetFiles(originals));
-    }
-
-    [Fact]
     public void Render_ComposesTheMapFromTheGameFolder()
     {
         using var tmp = new TempDir();

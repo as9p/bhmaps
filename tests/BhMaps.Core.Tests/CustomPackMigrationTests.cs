@@ -9,7 +9,7 @@ public class CustomPackMigrationTests
 {
     private static readonly DateTimeOffset Noted = new(2026, 10, 10, 9, 0, 0, TimeSpan.Zero);
 
-    private static AppSettings Fresh(string lib) => new(@"D:\game\mapArt", lib, true);
+    private static AppSettings Fresh(string lib) => new(@"D:\game\mapArt", lib);
 
     /// <summary>A library at tmp\lib with one picture in each named pack.</summary>
     private static string Library(TempDir tmp, params string[] packs)

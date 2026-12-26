@@ -60,7 +60,6 @@ public sealed partial class ImportFromPackViewModel : ObservableObject
     private readonly MainViewModel _shell;
     private readonly Pack _target;
     private CancellationTokenSource _thumbnails = new();
-    private string _progress = "";
 
     public ImportFromPackViewModel(MainViewModel shell, Pack target, IReadOnlyList<Pack> sources)
     {
@@ -111,14 +110,13 @@ public sealed partial class ImportFromPackViewModel : ObservableObject
 
     public string AllMapsText => $"All {MainViewModel.Count(Rows.Count, "map")}";
 
-    /// <summary>Spec 5.2: "Import 3 maps", "Import 1 map", "Nothing to import" when none is ticked, and the
-    /// running count while it imports.</summary>
+    /// <summary>Spec 5.2: "Import 3 maps", "Import 1 map", "Nothing to import" when none is ticked.</summary>
     public string PrimaryText =>
-        _progress.Length > 0 ? _progress
-        : Importable == 0 ? "Nothing to import"
-        : $"Import {MainViewModel.Count(Importable, "map")}";
+        Importable == 0
+            ? "Nothing to import"
+            : $"Import {MainViewModel.Count(Importable, "map")}";
 
-    public bool CanImport => Importable > 0 && _progress.Length == 0;
+    public bool CanImport => Importable > 0;
 
     private IEnumerable<PackImportRowViewModel> AllRows => Rows.Concat(LooseRows);
 
@@ -141,14 +139,6 @@ public sealed partial class ImportFromPackViewModel : ObservableObject
             [.. chosen.Where(r => r.Map is not null).Select(r => r.Map!)],
             [.. chosen.Where(r => r.LooseFile is not null).Select(r => r.LooseFile!)],
             Replace);
-    }
-
-    /// <summary>The line the primary button shows while the import runs, in place of its count.</summary>
-    public void SetProgress(string text)
-    {
-        _progress = text;
-        OnPropertyChanged(nameof(PrimaryText));
-        OnPropertyChanged(nameof(CanImport));
     }
 
     /// <summary>The window is closing, so the decodes it started stop where they are.</summary>

@@ -25,8 +25,7 @@ public sealed partial class PlatformSetTileViewModel : ObservableObject
     private readonly Action _edit;
 
     public PlatformSetTileViewModel(
-        MainViewModel shell, MapEntry map, Pack pack, bool inGame, int width, int height, Action? showFiles,
-        Action edit)
+        MainViewModel shell, MapEntry map, Pack pack, bool inGame, Action? showFiles, Action edit)
     {
         _shell = shell;
         _showFiles = showFiles;
@@ -35,8 +34,6 @@ public sealed partial class PlatformSetTileViewModel : ObservableObject
         Pack = pack;
         InGame = inGame;
         HasNoArt = !PlatformBounds.HasPlatformArt(map.BaseLevel);
-        TileWidth = width;
-        TileHeight = height;
         MenuItems = [];
     }
 
@@ -80,10 +77,6 @@ public sealed partial class PlatformSetTileViewModel : ObservableObject
 
     /// <summary>True when every file the set would write is the file that is there, as the last scan measured it.</summary>
     public bool InGame { get; }
-
-    public int TileWidth { get; }
-
-    public int TileHeight { get; }
 
     /// <summary>Null until the composite is ready. Always frozen, because it is drawn off the UI thread.</summary>
     [ObservableProperty]
@@ -146,12 +139,11 @@ public sealed partial class PlatformSetTileViewModel : ObservableObject
         }
 
         var status = snapshot.MapStatuses.TryGetValue(Map.FolderName, out var found) ? found : null;
-        var catalog = snapshot.Catalog;
         return _shell.DeleteFromLibraryAsync(
             $"{Pack.Name} platforms",
             Pack.Name,
             PackCopier.Touched(Pack, PackCopier.PlatformFiles(Pack, Map)),
-            () => PackCopier.RemovePlatforms(Pack, Map, catalog),
+            () => PackCopier.RemovePlatforms(Pack, Map),
             InGameMatch.SetInGame(Pack, Map.FolderName, status) ? [new PartReset(Map, true, [])] : []);
     }
 

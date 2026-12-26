@@ -115,8 +115,7 @@ public static class MapChoices
     /// that has nothing for the map is not a choice at all (addendum C). <paramref name="showFiles" /> is null
     /// where the caller has no file list to open, and the tiles then leave Show files out of the menu (spec 9).</summary>
     public static IReadOnlyList<PlatformSetTileViewModel> Platforms(
-        MainViewModel shell, MapEntry map, MapStatus? status, ScanSnapshot snapshot,
-        int width, int height, Action? showFiles)
+        MainViewModel shell, MapEntry map, MapStatus? status, ScanSnapshot snapshot, Action? showFiles)
     {
         var tiles = new List<PlatformSetTileViewModel>();
         foreach (var pack in PlatformSetApplier.SetsFor(map.FolderName, snapshot.Packs))
@@ -129,7 +128,7 @@ public static class MapChoices
             }
 
             tiles.Add(new PlatformSetTileViewModel(
-                shell, map, pack, inGame, width, height, showFiles,
+                shell, map, pack, inGame, showFiles,
                 () => _ = shell.OpenPlatformEditorAsync([map], pack))
             {
                 IsHiddenPack = hidden,

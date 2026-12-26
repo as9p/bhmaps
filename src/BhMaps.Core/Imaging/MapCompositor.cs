@@ -133,11 +133,9 @@ public static class MapCompositor
     public const double GhostOpacity = 0.15;
 
     /// <summary>3.2 P2: the checkerboard Platforms mode draws where the background would be, the usual sign for
-    /// nothing there. Two quiet greys from the tile colour's family, in squares of <see cref="CheckerSquare" />
+    /// nothing there. It alternates with <see cref="TileColour"/>, two quiet greys of one family, in squares of <see cref="CheckerSquare" />
     /// pixels at card width (about 12 px on a medium card), big enough that nobody reads them as the fine grid
     /// missing art draws.</summary>
-    public static readonly Color CheckerDark = TileColour;
-
     public static readonly Color CheckerLight = (Color)ColorConverter.ConvertFromString("#3B3936");
 
     public const double CheckerSquare = 24;

@@ -144,24 +144,6 @@ public class AppliedRecordTests
     }
 
     [Fact]
-    public void Forget_DropsThePathsGivenAndLeavesTheRest()
-    {
-        using var tmp = new TempDir();
-        var (record, game, library, pack) = Arrange(tmp, "art");
-        new FakeGameTree(game).File("Grove", "b.png", "art");
-        AppliedRecord.Note(
-            record,
-            game,
-            library,
-            [Source(pack), new AppliedSource("Grove\\b.png", Path.Combine(pack.FullPath, "Grove", "a.png"), "dark")],
-            Noted, Nothing);
-
-        AppliedRecord.Forget(record, ["GROVE\\A.PNG"]);
-
-        Assert.Equal("Grove\\b.png", Assert.Single(AppliedRecord.Load(record).Entries).Key);
-    }
-
-    [Fact]
     public void FromPack_PutsEverySourceAtTheSameRelativePathInsideThePack()
     {
         var pack = new Pack("dark", Path.Combine("library", "packs", "dark"), []);
@@ -189,7 +171,7 @@ public class AppliedRecordTests
 
         // The write after the capture applies something else, and the record follows it.
         File.WriteAllText(Path.Combine(game, "Grove", "a.png"), "other");
-        AppliedRecord.Forget(record, ["Grove\\a.png"]);
+        AppliedRecord.Note(record, game, library, [Source(pack) with { PackName = "neon" }], Noted, Nothing);
         var result = store.Restore(session, game, library, "", record);
 
         Assert.Empty(result.Failures);

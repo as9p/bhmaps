@@ -104,8 +104,6 @@ public partial class MapsViewModel : PageViewModel, ITileSized
 
     public double NameFontSize => TileSize == TileSize.Large ? 15 : TileSize == TileSize.Medium ? 13 : 12;
 
-    public Thickness CardPadding => TileSize == TileSize.Small ? new Thickness(4) : new Thickness(8);
-
     /// <summary>Spec 3.1: why the grid is empty, in one line.</summary>
     public string EmptyText
     {
@@ -152,7 +150,6 @@ public partial class MapsViewModel : PageViewModel, ITileSized
             Selected = card;
         }
 
-        Shell.LastOpenedMap = key;
     }
 
     /// <summary>3.2: the card with this key, else the first card of the folder with this name.</summary>
@@ -419,7 +416,7 @@ public partial class MapsViewModel : PageViewModel, ITileSized
         {
             snapshot.MapStatuses.TryGetValue(map.FolderName, out var status);
 
-            _all.Add(new MapCardViewModel(map, status, snapshot.CustomPictures));
+            _all.Add(new MapCardViewModel(map, status));
         }
 
         RebuildChips(snapshot.Catalog);
@@ -505,7 +502,6 @@ public partial class MapsViewModel : PageViewModel, ITileSized
         OnPropertyChanged(nameof(TargetCardWidth));
         OnPropertyChanged(nameof(ShowName));
         OnPropertyChanged(nameof(NameFontSize));
-        OnPropertyChanged(nameof(CardPadding));
     }
 
     /// <summary>The library's custom pictures, as the last scan built them (spec 4). Empty before the first scan.</summary>
@@ -530,13 +526,8 @@ public partial class MapsViewModel : PageViewModel, ITileSized
     /// <summary>Rebuilt only when the row actually changes, because replacing the items would clear the chip
     /// ListBox's selection and push a null back through it. The catalog is nullable because the chip hook can
     /// reach this before the first scan, and there is no row to build then.</summary>
-    private void RebuildChips(MapCatalog? catalog)
+    private void RebuildChips(MapCatalog catalog)
     {
-        if (catalog is null)
-        {
-            return;
-        }
-
         // All and the set chips.
         List<string> wanted = [AllChip, .. catalog.UiSets.Select(s => s.Label)];
 

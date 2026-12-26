@@ -19,30 +19,6 @@ public readonly record struct PieceTone(double Saturation = 0, double Contrast =
 /// leaves saturation, lightness and alpha alone. Safe to call from any thread.</summary>
 public static class PlatformRecolor
 {
-    /// <summary>Reads <paramref name="sourcePng"/>, runs <see cref="Pixel"/> over every pixel and writes the
-    /// result to <paramref name="destPng"/>, creating its folder and replacing any file already there.</summary>
-    public static void Apply(string sourcePng, string destPng, double opacity, double hueDegrees)
-    {
-        BitmapSource source;
-        using (var stream = File.OpenRead(sourcePng))
-        {
-            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-            source = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Bgra32, null, 0);
-        }
-
-        Apply(source, destPng, opacity, hueDegrees);
-    }
-
-    /// <summary>The same recolour over a bitmap already in memory, so a caller that has just built one (a picture
-    /// fitted to a piece, say) does not have to write it out and read it back.</summary>
-    public static void Apply(BitmapSource source, string destPng, double opacity, double hueDegrees) =>
-        Apply(source, destPng, opacity, hueDegrees, null);
-
-    /// <summary>Reads <paramref name="sourcePng"/> and recolours it with a per-pixel alpha factor, as
-    /// <see cref="Apply(BitmapSource, string, double, double, float[])"/> does.</summary>
-    public static void Apply(string sourcePng, string destPng, double opacity, double hueDegrees, float[]? alphaScale) =>
-        Apply(Decode(sourcePng), destPng, opacity, hueDegrees, alphaScale);
-
     /// <summary>The source as straight-alpha Bgra32, decoded in full.</summary>
     public static BitmapSource Decode(string sourcePng)
     {
@@ -72,17 +48,18 @@ public static class PlatformRecolor
         return alpha;
     }
 
-    /// <summary>Spec 3.2 O1: <paramref name="alphaScale"/>, when given, is the seam mask's factor for each pixel
-    /// (row by row) and replaces <paramref name="opacity"/> pixel by pixel; the hue is the same everywhere.</summary>
-    public static void Apply(BitmapSource source, string destPng, double opacity, double hueDegrees, float[]? alphaScale) =>
-        Apply(source, destPng, opacity, hueDegrees, alphaScale, default);
-
-    /// <summary>The same, with the tone controls run over the piece first (<see cref="Toned"/>).</summary>
-    public static void Apply(string sourcePng, string destPng, double opacity, double hueDegrees, float[]? alphaScale, PieceTone tone) =>
+    /// <summary>Reads <paramref name="sourcePng"/> and writes the recoloured result to <paramref name="destPng"/>, as
+    /// the overload below does for a bitmap already in memory.</summary>
+    public static void Apply(
+        string sourcePng, string destPng, double opacity, double hueDegrees, float[]? alphaScale = null, PieceTone tone = default) =>
         Apply(Decode(sourcePng), destPng, opacity, hueDegrees, alphaScale, tone);
 
-    /// <summary>The same, with the tone controls run over the piece first (<see cref="Toned"/>).</summary>
-    public static void Apply(BitmapSource source, string destPng, double opacity, double hueDegrees, float[]? alphaScale, PieceTone tone)
+    /// <summary>Runs the tone controls (<see cref="Toned"/>) and then <see cref="Pixel"/> over every pixel, and
+    /// writes the result to <paramref name="destPng"/>, creating its folder and replacing any file already there.
+    /// Spec 3.2 O1: <paramref name="alphaScale"/>, when given, is the seam mask's factor for each pixel (row by row)
+    /// and replaces <paramref name="opacity"/> pixel by pixel; the hue is the same everywhere.</summary>
+    public static void Apply(
+        BitmapSource source, string destPng, double opacity, double hueDegrees, float[]? alphaScale = null, PieceTone tone = default)
     {
         if (!tone.IsNeutral)
         {

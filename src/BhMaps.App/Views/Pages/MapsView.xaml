@@ -34,7 +34,7 @@
            thing about the card under the pointer. -->
       <Setter Property="ToolTip">
         <Setter.Value>
-          <ToolTip Content="{Binding PlacementTarget.DataContext.ToolTipText, RelativeSource={RelativeSource Self}}" />
+          <ToolTip Content="{Binding PlacementTarget.DataContext.DisplayName, RelativeSource={RelativeSource Self}}" />
         </Setter.Value>
       </Setter>
       <Setter Property="ContextMenu" Value="{StaticResource TileMenu}" />

@@ -109,26 +109,18 @@ public sealed class MapCatalog
         StringComparer.OrdinalIgnoreCase);
 
     private readonly Dictionary<string, MapEntry> byFolder;
-    private readonly Dictionary<string, MapEntry> byLayout;
 
     private MapCatalog(
         IReadOnlyList<MapEntry> maps, IReadOnlyList<MapEntry> layouts, IReadOnlyList<string> uiSetNames, bool hasLevelData)
     {
         Maps = maps;
         Layouts = layouts;
-        UiSetNames = uiSetNames;
         UiSets = uiSetNames.Select(n => new UiSet(n, LabelFor(n))).ToList();
         HasLevelData = hasLevelData;
         byFolder = new Dictionary<string, MapEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var map in maps)
         {
             byFolder[map.FolderName] = map;
-        }
-
-        byLayout = new Dictionary<string, MapEntry>(StringComparer.OrdinalIgnoreCase);
-        foreach (var layout in layouts)
-        {
-            byLayout[layout.Key] = layout;
         }
     }
 
@@ -141,10 +133,7 @@ public sealed class MapCatalog
     /// its folders.</summary>
     public IReadOnlyList<MapEntry> Layouts { get; }
 
-    /// <summary>The chip sets in the order the UI shows them. Empty in the fallback.</summary>
-    public IReadOnlyList<string> UiSetNames { get; }
-
-    /// <summary>The same sets as <see cref="UiSetNames"/>, each paired with its chip label.</summary>
+    /// <summary>The chip sets in the order the UI shows them, each with its chip label. Empty in the fallback.</summary>
     public IReadOnlyList<UiSet> UiSets { get; }
 
     /// <summary>False when the catalog came from folder names alone. Consumers must check it before trying to
@@ -153,10 +142,6 @@ public sealed class MapCatalog
 
     public MapEntry? ByFolder(string folderName) =>
         byFolder.TryGetValue(folderName, out var map) ? map : null;
-
-    /// <summary>3.2: the card whose <see cref="MapEntry.Key"/> is <paramref name="key"/>, or null.</summary>
-    public MapEntry? ByLayout(string key) =>
-        byLayout.TryGetValue(key, out var layout) ? layout : null;
 
     /// <summary>3.2: every card of one art folder, in <see cref="Layouts"/> order: the cards a write to that
     /// folder changes.</summary>

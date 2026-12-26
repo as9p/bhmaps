@@ -147,15 +147,15 @@ public class MapCatalogTests
 
         var rankedCatalog = MapCatalog.Build(Model(levels, types, ranked));
 
-        Assert.Equal(MapCatalog.RankedSetNames, rankedCatalog.UiSetNames);
+        Assert.Equal(MapCatalog.RankedSetNames, rankedCatalog.UiSets.Select(s => s.Name));
         Assert.Equal(["Ranked 1v1", "Ranked 2v2", "Tournament 1v1", "Tournament 2v2"], rankedCatalog.UiSets.Select(s => s.Label));
-        Assert.Equal(MapCatalog.StandardSetNames, MapCatalog.Build(Model(levels, types, standard)).UiSetNames);
+        Assert.Equal(MapCatalog.StandardSetNames, MapCatalog.Build(Model(levels, types, standard)).UiSets.Select(s => s.Name));
         Assert.Equal(
             ["Standard 1v1", "Standard 2v2", "Tournament 1v1", "Tournament 2v2"],
             MapCatalog.Build(Model(levels, types, standard)).UiSets.Select(s => s.Label));
         Assert.Equal(
             ["Standard1v1", "Standard2v2"],
-            MapCatalog.Build(Model(levels, types, standard.Take(2))).UiSetNames);
+            MapCatalog.Build(Model(levels, types, standard.Take(2))).UiSets.Select(s => s.Name));
     }
 
     [Fact]
@@ -351,7 +351,7 @@ public class MapCatalogTests
         var catalog = MapCatalog.FromFolders(GameTreeScanner.Scan(tmp.Path));
 
         Assert.False(catalog.HasLevelData);
-        Assert.Empty(catalog.UiSetNames);
+        Assert.Empty(catalog.UiSets);
         Assert.Null(catalog.ByFolder("Backgrounds"));
         var bloodMoon = catalog.ByFolder("BloodMoon");
         Assert.NotNull(bloodMoon);
@@ -488,8 +488,8 @@ public class MapCatalogTests
             catalog.Layouts.Select(l => l.DisplayName));
         Assert.Equal(3, catalog.Maps.Count);
 
-        var big = catalog.ByLayout("NorseWinterFFA")!;
-        var small = catalog.ByLayout("Norse1v1Spike")!;
+        var big = Layout(catalog, "NorseWinterFFA")!;
+        var small = Layout(catalog, "Norse1v1Spike")!;
         Assert.Equal("NordicWinter", big.FolderName);
         Assert.Equal("NordicWinter", small.FolderName);
         Assert.Equal("Norse1v1Spike", small.Key);
@@ -513,8 +513,8 @@ public class MapCatalogTests
     public void AlsoIn_NamesTheOtherLayoutsOfTheFolderThatDrawTheFile()
     {
         var catalog = SplitCatalog();
-        var small = catalog.ByLayout("Norse1v1Spike")!;
-        var big = catalog.ByLayout("NorseWinterFFA")!;
+        var small = Layout(catalog, "Norse1v1Spike")!;
+        var big = Layout(catalog, "NorseWinterFFA")!;
 
         Assert.Equal([big], catalog.AlsoIn(small, @"NordicWinter\Shared.png"));
         Assert.Equal("also in World's End", catalog.AlsoInText(small, @"nordicwinter\shared.png"));
@@ -529,7 +529,7 @@ public class MapCatalogTests
         var catalog = SplitCatalog();
 
         Assert.Empty(catalog.AlsoIn(catalog.ByFolder("NordicWinter")!, @"NordicWinter\Shared.png"));
-        Assert.Empty(catalog.AlsoIn(catalog.ByLayout("SmallStadium")!, @"Stadium\Stadium1.png"));
+        Assert.Empty(catalog.AlsoIn(Layout(catalog, "SmallStadium")!, @"Stadium\Stadium1.png"));
     }
 
     [Fact]
@@ -539,7 +539,7 @@ public class MapCatalogTests
 
         Assert.Equal("NorseWinterFFA", catalog.ByFolder("NordicWinter")!.BaseLevel.LevelName);
         Assert.Equal("NorseWinterFFA", catalog.PrimaryLayoutOf("NordicWinter")!.Key);
-        Assert.Same(catalog.ByLayout("SmallStadium"), catalog.PrimaryLayoutOf("Stadium"));
+        Assert.Same(Layout(catalog, "SmallStadium"), catalog.PrimaryLayoutOf("Stadium"));
         Assert.Null(catalog.PrimaryLayoutOf("NoSuchFolder"));
     }
 
@@ -576,14 +576,14 @@ public class MapCatalogTests
         var catalog = SplitCatalog();
 
         // A layout in no chip's list still gets a card, and it is the folder's own entry, unchanged.
-        var stadium = catalog.ByLayout("SmallStadium")!;
+        var stadium = Layout(catalog, "SmallStadium")!;
         Assert.Same(catalog.ByFolder("Stadium"), stadium);
         Assert.Equal(stadium.PlatformFiles, stadium.LayoutFiles);
         Assert.False(MapCatalog.IsMinigame(stadium));
 
         // The mode's arena inside a map's folder and the DevOnly level with no LevelDesc get no card.
-        Assert.Null(catalog.ByLayout("NorseBrawlball"));
-        Assert.Null(catalog.ByLayout("FrozenPlains"));
+        Assert.Null(Layout(catalog, "NorseBrawlball"));
+        Assert.Null(Layout(catalog, "FrozenPlains"));
         Assert.DoesNotContain(catalog.Layouts, MapCatalog.IsMinigame);
     }
 
@@ -597,6 +597,8 @@ public class MapCatalogTests
 
         Assert.Equal(catalog.Maps, catalog.Layouts);
         Assert.All(catalog.Layouts, l => Assert.Equal(l.FolderName, l.Key));
-        Assert.All(catalog.Layouts, l => Assert.Same(l, catalog.ByLayout(l.FolderName)));
     }
+
+    private static MapEntry? Layout(MapCatalog catalog, string key) =>
+        catalog.Layouts.SingleOrDefault(l => l.Key == key);
 }

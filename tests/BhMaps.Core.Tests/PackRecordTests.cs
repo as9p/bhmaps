@@ -6,7 +6,6 @@ using BhMaps.Core.Model;
 using BhMaps.Core.Operations;
 using BhMaps.Core.Packs;
 using BhMaps.Core.Scanning;
-using BhMaps.Core.Status;
 using BhMaps.Core.Storage;
 using BhMaps.Core.Tests.Helpers;
 

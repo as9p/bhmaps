@@ -20,54 +20,6 @@ public class BackgroundApplierTests
     }
 
     [Fact]
-    public void Build_ListsEveryPackBackgroundAndTheGamesOwn()
-    {
-        using var tmp = new TempDir();
-        var lib = Path.Combine(tmp.Path, "lib");
-        new FakeGameTree(Path.Combine(lib, "packs", "dark")).File("Backgrounds", "BG_Sewer.jpg", "d").File("Swamp", "Mud1.png", "d");
-        new FakeGameTree(Path.Combine(lib, "packs", "neon")).File("Backgrounds", "BG_Space.jpg", "n");
-        var game = Path.Combine(tmp.Path, "game");
-        new FakeGameTree(game).File("Backgrounds", "BG_Grove.jpg", "g").File("Backgrounds", "BG_Cave.jpg", "g");
-
-        var backgrounds = BackgroundLibrary.Build(PackScanner.ScanAll(lib), GameTreeScanner.Scan(game));
-
-        Assert.Equal(4, backgrounds.Count);
-        Assert.Equal(
-            new[] { "dark", BackgroundLibrary.GameSourceName, BackgroundLibrary.GameSourceName, "neon" },
-            backgrounds.Select(b => b.PackName));
-        Assert.Equal(new[] { "BG_Sewer.jpg", "BG_Cave.jpg", "BG_Grove.jpg", "BG_Space.jpg" }, backgrounds.Select(b => b.FileName));
-        Assert.Equal(new[] { false, true, true, false }, backgrounds.Select(b => b.FromGame));
-        Assert.Equal(Path.Combine(lib, "packs", "dark", "Backgrounds", "BG_Sewer.jpg"), backgrounds[0].FullPath);
-        Assert.Equal(Path.Combine(game, "Backgrounds", "BG_Cave.jpg"), backgrounds[1].FullPath);
-    }
-
-    [Fact]
-    public void Build_SkipsNonJpgFilesInABackgroundsFolder()
-    {
-        using var tmp = new TempDir();
-        var lib = Path.Combine(tmp.Path, "lib");
-        new FakeGameTree(Path.Combine(lib, "packs", "dark"))
-            .File("Backgrounds", "BG_Sewer.jpg", "d")
-            .File("Backgrounds", "BG_Sewer.png", "d");
-
-        var backgrounds = BackgroundLibrary.Build(PackScanner.ScanAll(lib), GameTree.Empty(Path.Combine(tmp.Path, "game")));
-
-        Assert.Equal("BG_Sewer.jpg", Assert.Single(backgrounds).FileName);
-    }
-
-    [Fact]
-    public void Build_ReturnsAnEmptyListWhenNothingHasBackgrounds()
-    {
-        using var tmp = new TempDir();
-        var lib = Path.Combine(tmp.Path, "lib");
-        new FakeGameTree(Path.Combine(lib, "packs", "dark")).File("Swamp", "Mud1.png", "d");
-        var game = Path.Combine(tmp.Path, "game");
-        new FakeGameTree(game).File("Swamp", "Mud1.png", "g");
-
-        Assert.Empty(BackgroundLibrary.Build(PackScanner.ScanAll(lib), GameTreeScanner.Scan(game)));
-    }
-
-    [Fact]
     public void Apply_CopiesA2048x1151SourceByteForByteWithoutRefitting()
     {
         using var tmp = new TempDir();

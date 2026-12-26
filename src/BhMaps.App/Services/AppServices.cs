@@ -7,7 +7,6 @@ using BhMaps.Core.Model;
 using BhMaps.Core.Operations;
 using BhMaps.Core.Scanning;
 using BhMaps.Core.Settings;
-using BhMaps.Core.Status;
 using BhMaps.Core.Update;
 
 namespace BhMaps.App.Services;
@@ -15,10 +14,8 @@ namespace BhMaps.App.Services;
 public sealed record ScanSnapshot(
     GameTree Tree,
     IReadOnlyList<Pack> Packs,
-    StatusReport Status,
     MapCatalog Catalog,
     IReadOnlyDictionary<string, MapStatus> MapStatuses,
-    IReadOnlyList<LibraryBackground> Backgrounds,
     Pack? DefaultPack,
     IReadOnlyList<CustomPicture> CustomPictures);
 
@@ -126,7 +123,7 @@ public sealed class AppServices : IDisposable
         ct.ThrowIfCancellationRequested();
         progress?.Report("hashing files");
 
-        // The same files the detectors ask for one by one: the game's, and each pack's for folders the game has.
+        // The same files the detector asks for one by one: the game's, and each pack's for folders the game has.
         HashCache.Warm(
             tree.Folders.SelectMany(g => packs
                 .Select(p => p.FindFolder(g.Name)?.Files ?? [])
@@ -134,7 +131,6 @@ public sealed class AppServices : IDisposable
                 .SelectMany(f => f)),
             progress,
             ct);
-        var status = StatusDetector.Detect(tree, packs, HashCache);
         ct.ThrowIfCancellationRequested();
 
         // Spec 3.6: without level data the app still lists maps, one per game folder, under their folder names.
@@ -144,10 +140,8 @@ public sealed class AppServices : IDisposable
         return new ScanSnapshot(
             tree,
             packs,
-            status,
             catalog,
             mapStatuses,
-            BackgroundLibrary.Build(packs, tree),
             DefaultPack.Find(packs),
 
             // Built here, inside the scan, because it hashes: every page reads the list rather than computing one.

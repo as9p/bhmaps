@@ -9,7 +9,7 @@ public class SettingsStoreTests
     public void WithPackRenamed_MovesHiddenStampAndDismissedNoteIgnoringCase()
     {
         var at = new DateTimeOffset(2026, 10, 8, 9, 0, 0, TimeSpan.Zero);
-        var settings = new AppSettings(@"D:\game\mapArt", @"D:\lib", true)
+        var settings = new AppSettings(@"D:\game\mapArt", @"D:\lib", WelcomeDone: true)
         {
             HiddenPackNames = ["Dark", "Light"],
             PackLastApplied = new Dictionary<string, DateTimeOffset> { ["dark"] = at, ["Light"] = at.AddDays(-1) },
@@ -30,7 +30,7 @@ public class SettingsStoreTests
     [Fact]
     public void WithPackRenamed_LeavesAbsentSettingsAbsent()
     {
-        var settings = new AppSettings(@"D:\game\mapArt", @"D:\lib", true);
+        var settings = new AppSettings(@"D:\game\mapArt", @"D:\lib", WelcomeDone: true);
 
         var renamed = settings.WithPackRenamed("Dark", "Night");
 
@@ -48,7 +48,7 @@ public class SettingsStoreTests
 
         Assert.Equal(AppSettings.DefaultGamePath, settings.GamePath);
         Assert.Equal(AppSettings.DefaultLibraryPath, settings.LibraryPath);
-        Assert.False(settings.FirstRunDone);
+        Assert.False(settings.WelcomeDone);
         Assert.Equal(@"C:\Program Files (x86)\Steam\steamapps\common\Brawlhalla\mapArt", AppSettings.DefaultGamePath);
         Assert.Equal(
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "BhMaps"),
@@ -60,7 +60,7 @@ public class SettingsStoreTests
     {
         using var tmp = new TempDir();
         var path = Path.Combine(tmp.Path, "app", "settings.json");
-        var settings = new AppSettings(@"D:\game\mapArt", @"D:\lib", true);
+        var settings = new AppSettings(@"D:\game\mapArt", @"D:\lib", WelcomeDone: true);
 
         SettingsStore.Save(path, settings);
 
@@ -68,7 +68,7 @@ public class SettingsStoreTests
         var json = File.ReadAllText(path);
         Assert.Contains("\"gamePath\"", json);
         Assert.Contains("\"libraryPath\"", json);
-        Assert.Contains("\"firstRunDone\": true", json);
+        Assert.Contains("\"welcomeDone\": true", json);
         Assert.Equal(new[] { "settings.json" }, Directory.GetFiles(Path.GetDirectoryName(path)!).Select(Path.GetFileName));
     }
 
@@ -77,13 +77,13 @@ public class SettingsStoreTests
     {
         using var tmp = new TempDir();
         var path = tmp.Sub("settings.json");
-        File.WriteAllText(path, "{ \"firstRunDone\": true }");
+        File.WriteAllText(path, "{ \"welcomeDone\": true }");
 
         var settings = SettingsStore.Load(path);
 
         Assert.Equal(AppSettings.DefaultGamePath, settings.GamePath);
         Assert.Equal(AppSettings.DefaultLibraryPath, settings.LibraryPath);
-        Assert.True(settings.FirstRunDone);
+        Assert.True(settings.WelcomeDone);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class SettingsStoreTests
     {
         using var tmp = new TempDir();
         var path = tmp.Sub("settings.json");
-        SettingsStore.Save(path, new AppSettings(@"D:\game\mapArt", @"D:\lib", true));
+        SettingsStore.Save(path, new AppSettings(@"D:\game\mapArt", @"D:\lib", WelcomeDone: true));
 
         using var locked = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
 
@@ -171,7 +171,7 @@ public class SettingsStoreTests
     {
         using var tmp = new TempDir();
         var path = tmp.Sub("settings.json");
-        File.WriteAllText(path, """{"gamePath":"C:\\g","libraryPath":"C:\\l","firstRunDone":true}""");
+        File.WriteAllText(path, """{"gamePath":"C:\\g","libraryPath":"C:\\l"}""");
 
         var loaded = SettingsStore.Load(path);
 
@@ -187,7 +187,7 @@ public class SettingsStoreTests
     {
         using var tmp = new TempDir();
         var path = tmp.Sub("settings.json");
-        var settings = new AppSettings(@"C:\g", @"C:\l", true, MapsTileSize: TileSize.Small,
+        var settings = new AppSettings(@"C:\g", @"C:\l", MapsTileSize: TileSize.Small,
             BackgroundsTileSize: TileSize.Large, PackTileSize: TileSize.Large, WelcomeDone: true);
 
         SettingsStore.Save(path, settings);
@@ -223,14 +223,14 @@ public class SettingsStoreTests
     {
         using var tmp = new TempDir();
         var path = tmp.Sub("settings.json");
-        File.WriteAllText(path, """{"GamePath":"D:\\g","LIBRARYPATH":"D:\\lib","FirstRunDone":true}""");
+        File.WriteAllText(path, """{"GamePath":"D:\\g","LIBRARYPATH":"D:\\lib","WelcomeDone":true}""");
 
         var loaded = SettingsStore.Load(path);
         SettingsStore.Save(path, loaded);
 
         Assert.Equal(@"D:\g", loaded.GamePath);
         Assert.Equal(@"D:\lib", loaded.LibraryPath);
-        Assert.True(loaded.FirstRunDone);
+        Assert.True(loaded.WelcomeDone);
         Assert.Null(loaded.Unknown);
         var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
         Assert.Equal(@"D:\g", (string)json["gamePath"]!);
@@ -515,7 +515,7 @@ public class SettingsStoreTests
         using var tmp = new TempDir();
         var path = Path.Combine(tmp.Path, "settings.json");
         var checkedAt = new DateTimeOffset(2026, 9, 14, 15, 40, 0, TimeSpan.Zero);
-        var settings = new AppSettings(@"D:\g", @"D:\l", true)
+        var settings = new AppSettings(@"D:\g", @"D:\l", WelcomeDone: true)
         {
             CheckForUpdates = false,
             LastUpdateCheck = checkedAt,
@@ -540,7 +540,7 @@ public class SettingsStoreTests
         using var tmp = new TempDir();
         var path = Path.Combine(tmp.Path, "settings.json");
 
-        SettingsStore.Save(path, new AppSettings(@"D:\g", @"D:\l", true));
+        SettingsStore.Save(path, new AppSettings(@"D:\g", @"D:\l", WelcomeDone: true));
 
         var json = File.ReadAllText(path);
         Assert.Contains("\"lastUpdateCheck\": null", json);

@@ -11,29 +11,16 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace BhMaps.App.ViewModels;
 
-/// <summary>One card on the Maps grid (spec 7.2): the composed preview, the map's name and its state tag.</summary>
+/// <summary>One card on the Maps grid (spec 7.2): the composed preview, the map's name and whether art is missing.</summary>
 public partial class MapCardViewModel : ObservableObject
 {
-    /// <summary>The longest a custom picture's name is drawn at (spec 3.1).</summary>
-    public const int TagMaxLength = 16;
-
-    public MapCardViewModel(MapEntry map, MapStatus? status, IReadOnlyList<CustomPicture> customPictures)
+    public MapCardViewModel(MapEntry map, MapStatus? status)
     {
         Map = map;
         Key = map.Key;
         FolderName = map.FolderName;
         DisplayName = map.DisplayName;
-
-        // Missing is the only coloured state (D8), which is exactly when the card wears the coloured tag.
         IsMissing = status?.State == MapState.Missing;
-        TagText = status?.State switch
-        {
-            MapState.Missing => "Missing",
-            MapState.Packs => status.Text,
-            MapState.Custom => Ellipsise(CustomName(map, customPictures)),
-            _ => "",
-        };
-        ToolTipText = DisplayName;
     }
 
     /// <summary>3.2: the card's identity, the layout it shows. Two cards of one folder share
@@ -46,17 +33,6 @@ public partial class MapCardViewModel : ObservableObject
     public string DisplayName { get; }
 
     public bool IsMissing { get; }
-
-    /// <summary>Spec 3.1's tag, drawn only when it says which art is on the map: the pack names, the custom
-    /// picture's name ellipsised at <see cref="TagMaxLength"/>, or "Missing". Default draws no tag, and
-    /// neither does a map the scan produced no status for. 3.0: nor does a map whose art is a file the app
-    /// cannot name, because the only thing left to print there would be a file name or a slot code. 3.2: the
-    /// Maps card no longer draws it (owner, 2026-09-22); the Backgrounds rows still do.</summary>
-    public string TagText { get; }
-
-    /// <summary>The map's name, for the tightest zoom step where the card does not draw it (spec 3.1). 3.2: the
-    /// name alone, without the tag.</summary>
-    public string ToolTipText { get; }
 
     /// <summary>The catalog entry behind the card, so a page can filter on its sets without a second lookup.</summary>
     public MapEntry Map { get; }
@@ -134,24 +110,6 @@ public partial class MapCardViewModel : ObservableObject
             return null;
         }
     }
-
-    /// <summary>Spec 3.1: the library's name for the picture in the map's first slot, through the one rule the
-    /// panel's status line uses too (plan decision A-D5). A map with no slot has no picture to name.</summary>
-    /// <summary>The library's name for the picture the game is showing, or empty when the library has none:
-    /// the slot's own file name is a code, not a name, and a card never wears one (3.0).</summary>
-    private static string CustomName(MapEntry map, IReadOnlyList<CustomPicture> customPictures)
-    {
-        if (map.BackgroundSlots.Count == 0)
-        {
-            return "";
-        }
-
-        var name = CustomPictureLibrary.NamedFor(customPictures, map.BackgroundSlots[0]);
-        return name is null ? "" : Path.GetFileNameWithoutExtension(name);
-    }
-
-    private static string Ellipsise(string name) =>
-        name.Length <= TagMaxLength ? name : name[..(TagMaxLength - 1)] + "\u2026";
 
     /// <summary>Decoded whole and frozen off the UI thread, so nothing is read from disk while the card draws.</summary>
     private static BitmapImage Load(string path)

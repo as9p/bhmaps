@@ -33,9 +33,6 @@
   <!-- The accent is the text colour itself: one primary action per page, the selected or checked state, the
        keyboard focus ring, and text links. There is no second hue. -->
   <SolidColorBrush x:Key="AccentBrush" Color="#F1EFEA" />
-  <!-- A quiet ground the accent can sit on. No longer the checked chip's fill, but the key stays so nothing
-       that asks for it breaks. -->
-  <SolidColorBrush x:Key="AccentSurfaceBrush" Color="#2A2827" />
   <!-- The accent darkened about 10 percent, for a pressed primary. -->
   <SolidColorBrush x:Key="AccentPressedBrush" Color="#D9D6D0" />
   <SolidColorBrush x:Key="FocusRingBrush" Color="#F1EFEA" />
@@ -66,20 +63,10 @@
   <sys:Double x:Key="FontSection">20</sys:Double>
   <sys:Double x:Key="FontTitle">28</sys:Double>
 
-  <!-- The 4 px spacing grid. The Doubles are for a layout that computes; the Thicknesses are the uniform
-       Padding and Margin values, because XAML cannot build one from a Double. -->
-  <sys:Double x:Key="Space1">4</sys:Double>
-  <sys:Double x:Key="Space2">8</sys:Double>
-  <sys:Double x:Key="Space3">12</sys:Double>
-  <sys:Double x:Key="Space4">16</sys:Double>
-  <sys:Double x:Key="Space5">24</sys:Double>
-  <sys:Double x:Key="Space6">32</sys:Double>
+  <!-- The 4 px spacing grid, as uniform Padding and Margin values. -->
   <Thickness x:Key="Gap4">4</Thickness>
   <Thickness x:Key="Gap8">8</Thickness>
   <Thickness x:Key="Gap12">12</Thickness>
-  <Thickness x:Key="Gap16">16</Thickness>
-  <Thickness x:Key="Gap24">24</Thickness>
-  <Thickness x:Key="Gap32">32</Thickness>
 
   <!-- What a button in a page header measures: 1 px border, 7 px padding, a 13 px line, 7 and 1 again. A field
        beside one is given this so the two line up; without it a TextBox asks for ten more pixels than the button

@@ -127,28 +127,6 @@ public static class SpanFitter
         return result;
     }
 
-    /// <summary>The whole stage for the preview: the picture cover fitted into box, drawn as one bitmap the size of
-    /// the box at scale pixels per unit. Used by the editor's joined preview when it needs the layer itself.</summary>
-    public static BitmapSource Fitted(BitmapSource picture, Rect box, FitOptions pan, double scale)
-    {
-        var width = Pixels(box.Width * scale);
-        var height = Pixels(box.Height * scale);
-        var dest = BackgroundFitter.DestinationRect(picture.PixelWidth, picture.PixelHeight, pan, width, height);
-
-        var visual = new DrawingVisual();
-        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
-        using (var dc = visual.RenderOpen())
-        {
-            dc.DrawImage(picture, dest);
-        }
-
-        var target = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-        target.Render(visual);
-        var converted = new FormatConvertedBitmap(target, PixelFormats.Bgra32, null, 0);
-        converted.Freeze();
-        return converted;
-    }
-
     /// <summary>Where the cover-fitted picture lands in camera space: the fit into the box's own size, moved to the
     /// box's corner. The fit is asked for in whole pixels, which on a box hundreds of units wide moves an edge by
     /// less than half a unit.</summary>

@@ -38,7 +38,6 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Spec 7.3: how long after the first scan the one update check of the run starts.</summary>
     private static readonly TimeSpan UpdateCheckDelay = TimeSpan.FromSeconds(5);
 
-    private readonly GameLauncher _launcher;
     private readonly IReadOnlyList<PageViewModel> _pages;
 
     /// <summary>Spec 10.4: why a map's map-select thumbnail was left alone by the last write that named it, by
@@ -74,7 +73,6 @@ public partial class MainViewModel : ObservableObject
         Services = services;
         Dialogs = dialogs;
         Status = new StatusViewModel(Cancel, UndoAsync);
-        _launcher = new GameLauncher();
 
         // Before the pages, because each of the three chip rows and search boxes reads them as it is built.
         SelectedLevelSet = AllLevelSet;
@@ -231,11 +229,6 @@ public partial class MainViewModel : ObservableObject
         AvailableUpdate is { } release
         && ReleaseChecker.IsNewer(release, Services.AppVersion)
         && !string.Equals(release.TagName, Services.Settings.DismissedUpdate, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Folder name of the map most recently opened on Maps, or null before any. Maps sets it; part B's
-    /// panel reads it back.</summary>
-    [ObservableProperty]
-    public partial string? LastOpenedMap { get; set; }
 
     public bool IsNotBusy => !IsBusy;
 
@@ -2350,87 +2343,82 @@ public partial class MainViewModel : ObservableObject
             label,
             async (progress, ct) =>
             {
-                await _launcher.RunWriteAsync(
-                    label,
-                    async () =>
-                    {
-                        // The session is held past its capture: the note after the write reads the copies it took
-                        // to tell the files the write changed from the ones it left alone.
-                        if (undoPaths is not null)
+                // The session is held past its capture: the note after the write reads the copies it took
+                // to tell the files the write changed from the ones it left alone.
+                if (undoPaths is not null)
+                {
+                    // The capture is the first step of the work, not a step before it: it is file copying,
+                    // so it belongs off the UI thread, behind a progress line, and inside the boundary that
+                    // turns an IO failure into the same dialog any other write failure gets.
+                    progress.Report("Saving undo");
+                    await Task.Run(
+                        () =>
                         {
-                            // The capture is the first step of the work, not a step before it: it is file copying,
-                            // so it belongs off the UI thread, behind a progress line, and inside the boundary that
-                            // turns an IO failure into the same dialog any other write failure gets.
-                            progress.Report("Saving undo");
-                            await Task.Run(
-                                () =>
-                                {
-                                    // One session holds both sides: the library records a write clears go back
-                                    // with the game files it cleared them for, in the same undo.
-                                    // A retry keeps the session of the try that broke off, because the first
-                                    // capture of a path wins: a new one would hold that try's leftovers. Any
-                                    // other write since then has replaced it, and this is a fresh start. It is
-                                    // read from disk again, because an editor's save since then takes the files
-                                    // it wrote out of it, and those need a new copy.
-                                    session = resume is not null
-                                        && Services.Undo.Latest is { } latest
-                                        && latest.Path == resume.Path
-                                            ? latest
-                                            : Services.Undo.Begin();
-                                    session.Capture(gamePath, undoPaths);
-                                    if (libraryUndoPaths is { Count: > 0 })
-                                    {
-                                        session.CaptureLibrary(libraryPath, libraryUndoPaths);
-                                    }
+                            // One session holds both sides: the library records a write clears go back
+                            // with the game files it cleared them for, in the same undo.
+                            // A retry keeps the session of the try that broke off, because the first
+                            // capture of a path wins: a new one would hold that try's leftovers. Any
+                            // other write since then has replaced it, and this is a fresh start. It is
+                            // read from disk again, because an editor's save since then takes the files
+                            // it wrote out of it, and those need a new copy.
+                            session = resume is not null
+                                && Services.Undo.Latest is { } latest
+                                && latest.Path == resume.Path
+                                    ? latest
+                                    : Services.Undo.Begin();
+                            session.Capture(gamePath, undoPaths);
+                            if (libraryUndoPaths is { Count: > 0 })
+                            {
+                                session.CaptureLibrary(libraryPath, libraryUndoPaths);
+                            }
 
-                                    // The thumbnails the step below is about to write.
-                                    session.CaptureThumbnails(
-                                        thumbnailsDir,
-                                        thumbnailPlans.SelectMany(planned => planned.Plan.Targets.Select(t => t.FileName)));
+                            // The thumbnails the step below is about to write.
+                            session.CaptureThumbnails(
+                                thumbnailsDir,
+                                thumbnailPlans.SelectMany(planned => planned.Plan.Targets.Select(t => t.FileName)));
 
-                                    // The applied record describes the files this session is holding, so it goes
-                                    // into the same session and comes back with them.
-                                    session.CaptureRecord(recordPath);
-                                },
-                                ct);
-                        }
+                            // The applied record describes the files this session is holding, so it goes
+                            // into the same session and comes back with them.
+                            session.CaptureRecord(recordPath);
+                        },
+                        ct);
+                }
 
-                        started = true;
-                        await work(progress, ct);
+                started = true;
+                await work(progress, ct);
 
-                        if (sources is { Count: > 0 })
-                        {
-                            // After the work, because the record is the hash of what really landed: a write that
-                            // failed part way must not leave the record claiming files it never wrote.
-                            var captured = session;
-                            await Task.Run(
-                                () => AppliedRecord.Note(
-                                    recordPath,
-                                    gamePath,
-                                    libraryPath,
-                                    sources,
-                                    DateTimeOffset.Now,
-                                    relativePath => CapturedHash(captured, relativePath)),
-                                ct);
-                        }
+                if (sources is { Count: > 0 })
+                {
+                    // After the work, because the record is the hash of what really landed: a write that
+                    // failed part way must not leave the record claiming files it never wrote.
+                    var captured = session;
+                    await Task.Run(
+                        () => AppliedRecord.Note(
+                            recordPath,
+                            gamePath,
+                            libraryPath,
+                            sources,
+                            DateTimeOffset.Now,
+                            relativePath => CapturedHash(captured, relativePath)),
+                        ct);
+                }
 
-                        if (thumbnailPlans.Count > 0)
-                        {
-                            // After the art it is a picture of, and inside the same boundary: a thumbnail written
-                            // from art the write failed to lay down would show something the game never loads.
-                            (thumbnailWrites, pictureWrites) = await Task.Run(
-                                () => WriteThumbnails(
-                                    thumbnailPlans,
-                                    resetThumbnails,
-                                    keepPictures,
-                                    gamePath,
-                                    progress,
-                                    pictures,
-                                    picturePack?.Name,
-                                    ct),
-                                ct);
-                        }
-                    });
+                if (thumbnailPlans.Count > 0)
+                {
+                    // After the art it is a picture of, and inside the same boundary: a thumbnail written
+                    // from art the write failed to lay down would show something the game never loads.
+                    (thumbnailWrites, pictureWrites) = await Task.Run(
+                        () => WriteThumbnails(
+                            thumbnailPlans,
+                            resetThumbnails,
+                            keepPictures,
+                            gamePath,
+                            progress,
+                            pictures,
+                            picturePack?.Name,
+                            ct),
+                        ct);
+                }
             },
             retry: () => RunWriteCoreAsync(
                 label,

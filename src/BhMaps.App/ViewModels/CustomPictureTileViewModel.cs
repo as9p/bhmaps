@@ -11,22 +11,15 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace BhMaps.App.ViewModels;
 
-/// <summary>One custom picture, which belongs to no map: its Apply is always a choice (spec 4), so the hover
-/// button opens the menu. Delete background deletes every copy of it in the packs and puts the maps the game is
+/// <summary>One custom picture, offered for one map's slot: the hover button applies it there in a click and the menu
+/// is what the button cannot do. Delete background deletes every copy of it in the packs and puts the maps the game is
 /// showing it on back to default, so it is the one destructive action on this page and it confirms first.</summary>
 public sealed partial class CustomPictureTileViewModel : PictureTileViewModel
 {
     private readonly CustomPicture _picture;
 
-    public CustomPictureTileViewModel(MainViewModel shell, CustomPicture picture, string subtitle)
-        : this(shell, picture, subtitle, null, null, picture.InGameSlots.Count > 0)
-    {
-    }
-
-    /// <summary>The rows page's and the map panel's form: the same picture, offered for one map's slot, so the
-    /// hover button applies in a click and the menu is what the button cannot do.</summary>
     public CustomPictureTileViewModel(
-        MainViewModel shell, CustomPicture picture, string subtitle, MapEntry? map, string? slot, bool inGame)
+        MainViewModel shell, CustomPicture picture, string subtitle, MapEntry map, string slot, bool inGame)
         : base(
             shell,
             picture.Name,
@@ -42,12 +35,11 @@ public sealed partial class CustomPictureTileViewModel : PictureTileViewModel
         Slot = slot;
     }
 
-    /// <summary>The map this tile offers the picture for, or null on a tile that names no map.</summary>
-    public MapEntry? Map { get; }
+    /// <summary>The map this tile offers the picture for.</summary>
+    public MapEntry Map { get; }
 
-    /// <summary>The background slot the apply writes, or null with no map. The apply still writes every slot the
-    /// map names; this is what the editor opens on.</summary>
-    public string? Slot { get; }
+    /// <summary>The background slot the editor opens on. The apply writes every slot the map names.</summary>
+    public string Slot { get; }
 
     /// <summary>The file a custom picture is: its first copy in the library, or the game's own copy of the first
     /// slot it fills when the library has none. A slot resolves through <see cref="AssetPath" />, because a slot
@@ -61,11 +53,7 @@ public sealed partial class CustomPictureTileViewModel : PictureTileViewModel
                 ? Path.Combine(gamePath, AssetPath.Background(picture.InGameSlots[0]))
                 : null;
 
-    public override string ApplyText => Map is null ? "Apply to..." : "Apply";
-
-    public override bool ShowChevron => Map is null;
-
-    public override ICommand? ApplyCommand => Map is null ? null : ApplyToMapCommand;
+    public override ICommand? ApplyCommand => ApplyToMapCommand;
 
     /// <summary>False for a picture that is only in the game folder, which is offered Save to Custom Pack
     /// instead of Delete background.</summary>
@@ -77,8 +65,8 @@ public sealed partial class CustomPictureTileViewModel : PictureTileViewModel
 
     public override void RebuildMenu()
     {
-        // No "Apply to <map>": a tile that names a map carries the Apply button, and a menu holds only what the
-        // tile cannot do on its own (spec 9).
+        // No "Apply to <map>": the tile carries the Apply button, and a menu holds only what the tile cannot do on
+        // its own (spec 9).
         var items = new List<TileMenuCommand> { TileMenuCommand.Header(Title, MenuDetail()) };
         items.Add(new TileMenuCommand("Apply to a map...", ApplyToChosenMapCommand));
         items.Add(new TileMenuCommand("Apply to all maps", ApplyToAllCommand));
@@ -151,9 +139,7 @@ public sealed partial class CustomPictureTileViewModel : PictureTileViewModel
     // The picture's own name, not the file it happens to be stored as, is what the done line reports (spec 2.2).
     [RelayCommand]
     private Task ApplyToMapAsync() =>
-        Map is { } map
-            ? Shell.ApplyPictureAsync(FullPath, [map], _picture.Name, _picture.PackName)
-            : Task.CompletedTask;
+        Shell.ApplyPictureAsync(FullPath, [Map], _picture.Name, _picture.PackName);
 
     /// <summary>Spec 4.4: the chooser in map mode, then the shell's apply on the one map it returned.</summary>
     [RelayCommand]

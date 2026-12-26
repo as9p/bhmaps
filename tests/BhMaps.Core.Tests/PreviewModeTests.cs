@@ -42,10 +42,10 @@ public class PreviewModeTests
 
         var half = (int)(MapCompositor.CheckerSquare / 2);
         var next = (int)(MapCompositor.CheckerSquare * 1.5);
-        AssertExactly(SyntheticImage.PixelAt(bitmap, half, half), MapCompositor.CheckerDark);
+        AssertExactly(SyntheticImage.PixelAt(bitmap, half, half), MapCompositor.TileColour);
         AssertExactly(SyntheticImage.PixelAt(bitmap, next, half), MapCompositor.CheckerLight);
         AssertExactly(SyntheticImage.PixelAt(bitmap, half, next), MapCompositor.CheckerLight);
-        AssertExactly(SyntheticImage.PixelAt(bitmap, next, next), MapCompositor.CheckerDark);
+        AssertExactly(SyntheticImage.PixelAt(bitmap, next, next), MapCompositor.TileColour);
     }
 
     [Fact]
