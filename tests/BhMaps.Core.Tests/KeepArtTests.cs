@@ -112,6 +112,42 @@ public class KeepArtTests
                 Assert.False(File.Exists(app.InPack("Mine", "Backgrounds", "BG_Wharf.jpg")));
             });
 
+    /// <summary>A write breaks off, the editor saves over one of its files, then Retry finishes the write: Undo must
+    /// bring back what the editor saved, so the retry has to keep a copy of it.</summary>
+    [Fact]
+    public void ARetryKeepsACopyOfWhatTheEditorSavedSinceTheFirstTry() =>
+        AppHarness.Run(
+            app =>
+            {
+                SyntheticImage.SaveQuadrants(app.InPack("Mine", Background), 40, 20);
+                SyntheticImage.SaveQuadrants(Path.Combine(app.Root, "new.png"), 60, 30);
+                new FakeGameTree(app.Game).File("Grove", "a.png", "game");
+            },
+            async app =>
+            {
+                var file = app.InPack("Mine", Background);
+                var tries = 0;
+                await app.Shell.RunGameWriteAsync(
+                    "Deleting",
+                    [Path.Combine("Grove", "a.png")],
+                    (_, _) =>
+                    {
+                        File.Delete(file);
+                        return ++tries == 1 ? throw new IOException("in use") : Task.CompletedTask;
+                    },
+                    "Deleted.",
+                    libraryUndoPaths: [Path.Combine("packs", "Mine", Background)]);
+                app.Dialogs.Errors.Clear();
+                await SaveBackground(app);
+                var saved = File.ReadAllBytes(file);
+
+                await app.Shell.Status.RetryCommand.ExecuteAsync(null);
+                Assert.False(File.Exists(file));
+                await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+                Assert.Equal(saved, File.ReadAllBytes(file));
+            });
+
     private static Task<bool> PasteOver(AppHarness app, params string[] libraryPaths) =>
         app.Shell.RunLibraryWriteAsync(
             "Pasting",

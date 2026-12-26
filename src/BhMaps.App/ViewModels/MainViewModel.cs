@@ -2369,10 +2369,14 @@ public partial class MainViewModel : ObservableObject
                                     // with the game files it cleared them for, in the same undo.
                                     // A retry keeps the session of the try that broke off, because the first
                                     // capture of a path wins: a new one would hold that try's leftovers. Any
-                                    // other write since then has replaced it, and this is a fresh start.
-                                    session = resume is not null && Services.Undo.Latest?.Path == resume.Path
-                                        ? resume
-                                        : Services.Undo.Begin();
+                                    // other write since then has replaced it, and this is a fresh start. It is
+                                    // read from disk again, because an editor's save since then takes the files
+                                    // it wrote out of it, and those need a new copy.
+                                    session = resume is not null
+                                        && Services.Undo.Latest is { } latest
+                                        && latest.Path == resume.Path
+                                            ? latest
+                                            : Services.Undo.Begin();
                                     session.Capture(gamePath, undoPaths);
                                     if (libraryUndoPaths is { Count: > 0 })
                                     {
