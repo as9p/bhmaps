@@ -2446,7 +2446,7 @@ public partial class MainViewModel : ObservableObject
                 sources,
                 picturePack,
                 keepPictures,
-                resume: started ? session : null));
+                resume: started ? session : resume));
 
         // A restore that fully succeeds discards its snapshot, so whether there is anything to undo is read back
         // from the store rather than remembered.
@@ -2464,8 +2464,10 @@ public partial class MainViewModel : ObservableObject
             // snapshot the capture took.
             Status.Cancelled("Cancelled part way. Undo puts back anything that was written.", undoable: true);
         }
-        else if (started && undoPaths is not null)
+        else if (undoPaths is not null
+            && (started || (resume is not null && Services.Undo.Latest?.Path == resume.Path)))
         {
+            // A retry that did not get as far as writing still has the first try behind it.
             SayBrokeOff(label);
         }
 

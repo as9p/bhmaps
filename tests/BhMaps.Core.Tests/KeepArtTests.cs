@@ -148,6 +148,46 @@ public class KeepArtTests
                 Assert.Equal(saved, File.ReadAllBytes(file));
             });
 
+    /// <summary>A retry that cannot even keep its copies, a full disk above all, must not cost the ones the first
+    /// try kept.</summary>
+    [Fact]
+    public void ARetryThatCannotStartKeepsTheCopiesOfTheFirstTry() =>
+        AppHarness.Run(
+            app =>
+            {
+                SyntheticImage.SaveQuadrants(app.InPack("Mine", Background), 40, 20);
+                SyntheticImage.SaveQuadrants(Path.Combine(app.Root, "new.png"), 60, 30);
+                new FakeGameTree(app.Game).File("Grove", "a.png", "game");
+            },
+            async app =>
+            {
+                var tries = 0;
+                await app.Shell.RunGameWriteAsync(
+                    "Applying",
+                    [Path.Combine("Grove", "a.png")],
+                    (_, _) =>
+                    {
+                        File.WriteAllText(app.InGame("Grove", "a.png"), "applied");
+                        return ++tries == 1 ? throw new IOException("in use") : Task.CompletedTask;
+                    },
+                    "Applied.",
+                    libraryUndoPaths: [Path.Combine("packs", "Mine", Background)]);
+                app.Dialogs.Errors.Clear();
+                await SaveBackground(app);
+
+                var blocked = Path.Combine(app.Services.Undo.Latest!.Path, "library", "packs", "Mine", Background);
+                Directory.CreateDirectory(blocked);
+                await app.Shell.Status.RetryCommand.ExecuteAsync(null);
+                Assert.Equal(1, tries);
+                Assert.True(app.Shell.Status.CanUndo);
+                Directory.Delete(blocked);
+                await app.Shell.Status.RetryCommand.ExecuteAsync(null);
+                Assert.Equal(2, tries);
+                await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+                Assert.Equal("game", File.ReadAllText(app.InGame("Grove", "a.png")));
+            });
+
     private static Task<bool> PasteOver(AppHarness app, params string[] libraryPaths) =>
         app.Shell.RunLibraryWriteAsync(
             "Pasting",
