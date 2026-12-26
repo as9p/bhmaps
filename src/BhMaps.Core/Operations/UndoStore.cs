@@ -190,12 +190,33 @@ public sealed class UndoSession
         }
     }
 
-    /// <summary>Whether this session would put back or delete a library file at this library-relative path, or
-    /// below it.</summary>
-    internal bool HoldsLibraryPath(string relativePath) =>
-        _capturedLibrary.Any(held =>
-            held.Equals(relativePath, StringComparison.OrdinalIgnoreCase)
-            || held.StartsWith(relativePath + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Takes these library-relative paths out of the session, so a restore leaves the files there alone.
+    /// True when it held any of them.</summary>
+    internal bool ForgetLibrary(IEnumerable<string> relativePaths)
+    {
+        var held = relativePaths.Where(_capturedLibrary.Remove).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (held.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var relativePath in held)
+        {
+            var copy = System.IO.Path.Combine(Path, LibraryFolderName, relativePath);
+            if (File.Exists(copy))
+            {
+                FileOps.Delete(copy);
+            }
+        }
+
+        var absent = LibraryAbsentPaths();
+        if (absent.Any(held.Contains))
+        {
+            File.WriteAllLines(System.IO.Path.Combine(Path, LibraryAbsentFileName), absent.Where(p => !held.Contains(p)));
+        }
+
+        return true;
+    }
 
     /// <summary>Relative paths whose original game bytes are stored in this session, sorted by name. The library
     /// side, the thumbnails side and the absent lists are session bookkeeping, not game files, so they are left out.</summary>
@@ -421,11 +442,14 @@ public sealed class UndoStore
         return new ApplyResult(restored, failures);
     }
 
-    /// <summary>For a library write that takes no snapshot of its own, before it writes: a session that holds a file
-    /// at or under this path would put older art over what is about to be saved there, so it is dropped.</summary>
-    public void ForgetLibraryPath(string libraryPath, string fullPath)
+    /// <summary>For a library write that takes no snapshot of its own, before it writes these files: a session that
+    /// holds one of them would put older art over what is about to be saved, so it lets go of that file. Everything
+    /// else it holds can still be undone; a session left with nothing is dropped.</summary>
+    public void ForgetLibraryFiles(string libraryPath, IEnumerable<string> fullPaths)
     {
-        if (Latest?.HoldsLibraryPath(Path.GetRelativePath(libraryPath, fullPath)) == true)
+        if (Latest is { } session
+            && session.ForgetLibrary(fullPaths.Select(p => Path.GetRelativePath(libraryPath, p)))
+            && session.Count == 0)
         {
             Clear();
         }

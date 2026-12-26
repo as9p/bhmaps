@@ -746,10 +746,15 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
             var path = Path.Combine(root, relativePath);
             try
             {
-                if (TransparentPng.IsFullyTransparent(path))
+                var transparent = TransparentPng.Read(path);
+                if (transparent == true)
                 {
                     FileOps.Delete(path);
                     removed++;
+                }
+                else if (transparent is null && File.Exists(path))
+                {
+                    failures.Add(new FileFailure(path, "The file could not be read."));
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

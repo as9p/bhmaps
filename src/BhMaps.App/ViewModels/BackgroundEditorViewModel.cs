@@ -687,7 +687,8 @@ public partial class BackgroundEditorViewModel : ObservableObject
 
             // Read before the picture is written, so a record in use stops the save while nothing has changed.
             var record = await Task.Run(() => BackgroundEditRecord.LoadToChange(packRoot));
-            _services.Undo.ForgetLibraryPath(_services.LibraryPath, packRoot);
+            _services.Undo.ForgetLibraryFiles(
+                _services.LibraryPath, [packFile, BackgroundEditRecord.PathFor(packRoot)]);
             Directory.CreateDirectory(Path.GetDirectoryName(packFile)!);
             await Task.Run(() => FileOps.WriteAllBytes(packFile, bytes));
 

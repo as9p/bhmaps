@@ -59,35 +59,70 @@ public class KeepArtTests
                 Assert.Equal(saved, File.ReadAllBytes(file));
             });
 
+    /// <summary>A delete or a reset holds other art of the same pack, which must still come back.</summary>
     [Fact]
-    public void AnUndoOfAnotherPackSurvivesAnEditorSave() =>
+    public void AnUndoStillBringsBackTheFilesTheEditorDidNotSave() =>
         AppHarness.Run(
             app =>
             {
                 SyntheticImage.SaveQuadrants(app.InPack("Mine", Background), 40, 20);
-                SyntheticImage.SaveQuadrants(app.InPack("Mine 2", Background), 40, 20);
+                SyntheticImage.SaveQuadrants(app.InPack("Mine", "Backgrounds", "BG_Wharf.jpg"), 40, 20);
                 SyntheticImage.SaveQuadrants(Path.Combine(app.Root, "new.png"), 60, 30);
                 Directory.CreateDirectory(app.InGame("Grove"));
             },
             async app =>
             {
-                var file = app.InPack("Mine 2", Background);
-                var before = File.ReadAllBytes(file);
-                await PasteOver(app, Path.Combine("packs", "Mine 2", Background));
+                var edited = app.InPack("Mine", Background);
+                var other = app.InPack("Mine", "Backgrounds", "BG_Wharf.jpg");
+                var before = File.ReadAllBytes(other);
+                await PasteOver(
+                    app,
+                    Path.Combine("packs", "Mine", Background),
+                    Path.Combine("packs", "Mine", "Backgrounds", "BG_Wharf.jpg"));
+
+                await SaveBackground(app);
+                var saved = File.ReadAllBytes(edited);
+                await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+                Assert.Equal(before, File.ReadAllBytes(other));
+                Assert.Equal(saved, File.ReadAllBytes(edited));
+            });
+
+    /// <summary>A pasted file that was not there before is one Undo deletes.</summary>
+    [Fact]
+    public void AnUndoDoesNotDeleteAFileTheEditorSavedOverANewOne() =>
+        AppHarness.Run(
+            app =>
+            {
+                SyntheticImage.SaveQuadrants(Path.Combine(app.Root, "new.png"), 60, 30);
+                Directory.CreateDirectory(app.InPack("Mine", "Backgrounds"));
+                Directory.CreateDirectory(app.InGame("Grove"));
+            },
+            async app =>
+            {
+                await PasteOver(
+                    app,
+                    Path.Combine("packs", "Mine", Background),
+                    Path.Combine("packs", "Mine", "Backgrounds", "BG_Wharf.jpg"));
 
                 await SaveBackground(app);
                 await app.Shell.Status.UndoCommand.ExecuteAsync(null);
 
-                Assert.Equal(before, File.ReadAllBytes(file));
+                Assert.True(File.Exists(app.InPack("Mine", Background)));
+                Assert.False(File.Exists(app.InPack("Mine", "Backgrounds", "BG_Wharf.jpg")));
             });
 
-    private static Task<bool> PasteOver(AppHarness app, string libraryPath) =>
+    private static Task<bool> PasteOver(AppHarness app, params string[] libraryPaths) =>
         app.Shell.RunLibraryWriteAsync(
             "Pasting",
-            [libraryPath],
+            libraryPaths,
             (_, _) =>
             {
-                File.WriteAllText(Path.Combine(app.Library, libraryPath), "pasted");
+                foreach (var path in libraryPaths)
+                {
+                    File.WriteAllText(Path.Combine(app.Library, path), "pasted");
+                }
+
                 return Task.CompletedTask;
             },
             "Pasted.");
@@ -98,7 +133,7 @@ public class KeepArtTests
             app.Services,
             app.Dialogs,
             [new MapSlotChoice(Slot, "Grove")],
-            ["Mine", "Mine 2"],
+            ["Mine"],
             new BackgroundEditorRequest(Path.Combine(app.Root, "new.png"), "Mine", Slot));
         await editor.SaveOnlyCommand.ExecuteAsync(null);
         Assert.Empty(app.Dialogs.Errors);
@@ -139,7 +174,7 @@ public class KeepArtTests
         AppHarness.Run(
             app =>
             {
-                foreach (var name in new[] { "a.png", "b.png" })
+                foreach (var name in new[] { "a.png", "b.png", "c.png" })
                 {
                     SyntheticImage.SavePng(app.InPack("Mine", "Grove", name), 20, 10, (_, _) => (0, 0, 0, 0));
                 }
@@ -155,11 +190,15 @@ public class KeepArtTests
                 }
 
                 SyntheticImage.SaveQuadrants(app.InPack("Mine", "Grove", "a.png"), 20, 10);
-                await page.RemoveTransparentCommand.ExecuteAsync(null);
+                using (File.Open(app.InPack("Mine", "Grove", "c.png"), FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    await page.RemoveTransparentCommand.ExecuteAsync(null);
+                }
 
                 Assert.True(File.Exists(app.InPack("Mine", "Grove", "a.png")));
                 Assert.False(File.Exists(app.InPack("Mine", "Grove", "b.png")));
                 Assert.Contains("Removed 1 file", app.Shell.Status.Text);
+                Assert.Equal(app.InPack("Mine", "Grove", "c.png"), Assert.Single(app.Dialogs.Failures).Path);
             });
 
     [Fact]

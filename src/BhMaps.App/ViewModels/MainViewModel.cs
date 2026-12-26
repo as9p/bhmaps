@@ -1387,7 +1387,10 @@ public partial class MainViewModel : ObservableObject
 
                         try
                         {
-                            Services.Undo.ForgetLibraryPath(Services.LibraryPath, Path.Combine(packsRoot, job.PackName));
+                            var packRoot = PackScanner.PackRootFor(Services.LibraryPath, job.PackName);
+                            Services.Undo.ForgetLibraryFiles(
+                                Services.LibraryPath,
+                                job.Plan.IncludedRows.Select(r => Path.Combine(packRoot, r.TargetRelativePath!)));
                             var result = ImportRouter.Execute(
                                 job.Plan,
                                 job.PackName,

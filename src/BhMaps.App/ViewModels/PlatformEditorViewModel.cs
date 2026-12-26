@@ -2300,8 +2300,6 @@ public partial class PlatformEditorViewModel : ObservableObject
             // One record for the run: every map of the set goes into the one pack, and it is written after each
             // map so a cancelled run leaves the record saying exactly what is in the pack.
             var record = await Task.Run(() => PlatformEditRecord.LoadToChange(packRoot));
-            _services.Undo.ForgetLibraryPath(_services.LibraryPath, packRoot);
-
             // S3: a file two maps of the batch share is written once, by the first set that has it, and the open
             // map's set goes first, so the pack holds the mask the preview showed rather than the last map's.
             var writtenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -2328,6 +2326,9 @@ public partial class PlatformEditorViewModel : ObservableObject
                 {
                     var masks = PlatformPieceViewModel.SeamMasks(rows, model, out var missing, out _, openLevel);
                     SeamFixSkipped |= missing;
+                    _services.Undo.ForgetLibraryFiles(
+                        _services.LibraryPath,
+                        rows.Select(r => Path.Combine(packRoot, r.RelativePath)).Append(PlatformEditRecord.PathFor(packRoot)));
                     foreach (var row in rows)
                     {
                         if (!writtenFiles.Add(row.RelativePath))
