@@ -342,8 +342,8 @@ public sealed class UndoStore
             captured = session.CapturedFiles();
             absent = session.AbsentPaths();
             // A caller that asked for the game side alone leaves the library side snapshotted, not undone.
-            libraryCaptured = libraryPath is null ? Array.Empty<string>() : session.CapturedLibraryFiles();
-            libraryAbsent = libraryPath is null ? Array.Empty<string>() : session.LibraryAbsentPaths();
+            libraryCaptured = string.IsNullOrEmpty(libraryPath) ? Array.Empty<string>() : session.CapturedLibraryFiles();
+            libraryAbsent = string.IsNullOrEmpty(libraryPath) ? Array.Empty<string>() : session.LibraryAbsentPaths();
             thumbnailsCaptured = thumbnailsDir is null ? Array.Empty<string>() : session.CapturedThumbnailFiles();
             thumbnailsAbsent = thumbnailsDir is null ? Array.Empty<string>() : session.ThumbnailsAbsentPaths();
         }
@@ -365,7 +365,7 @@ public sealed class UndoStore
             DeleteBack(Path.Combine(gamePath, relativePath), ref restored, failures);
         }
 
-        if (libraryPath is not null)
+        if (!string.IsNullOrEmpty(libraryPath))
         {
             var librarySide = Path.Combine(session.Path, UndoSession.LibraryFolderName);
             foreach (var relativePath in libraryCaptured)
