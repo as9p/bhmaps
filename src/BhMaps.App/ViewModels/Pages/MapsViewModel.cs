@@ -511,27 +511,19 @@ public partial class MapsViewModel : PageViewModel, ITileSized
     /// <summary>The library's custom pictures, as the last scan built them (spec 4). Empty before the first scan.</summary>
     private IReadOnlyList<CustomPicture> CustomPictures() => _snapshot?.CustomPictures ?? [];
 
-    /// <summary>Fills the cards one at a time, in the order given: the maps a write touched first (spec 11), then
-    /// display order, so the cards the grid shows first are the ones that fill first. The render queue serialises
-    /// the composites anyway, so one at a time costs nothing. Fire and forget: the card
+    /// <summary>Fills the cards a few at a time, in the order given: the maps a write touched first (spec 11), then
+    /// display order, so the cards the grid shows first are the ones that fill first. Fire and forget: the card
     /// turns its own file failures into a fallback, so the only thing left to stop for is cancellation.</summary>
     private async Task LoadPreviewsAsync(IReadOnlyList<MapCardViewModel> cards, bool hasLevelData, CancellationToken ct)
     {
-        foreach (var card in cards)
+        try
         {
-            if (ct.IsCancellationRequested)
-            {
-                return;
-            }
-
-            try
-            {
-                await card.LoadPreviewAsync(Shell.Services, hasLevelData, Shell.PreviewMode, ct);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
+            await InOrder.LoadAsync(
+                cards, card => card.LoadPreviewAsync(Shell.Services, hasLevelData, Shell.PreviewMode, ct), ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a rescan or another mode.
         }
     }
 

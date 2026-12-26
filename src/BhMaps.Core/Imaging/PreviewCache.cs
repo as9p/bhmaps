@@ -9,7 +9,7 @@ using BhMaps.Core.Settings;
 namespace BhMaps.Core.Imaging;
 
 /// <summary>Composed previews kept as JPEG files, keyed by every file the render reads.
-/// A miss renders on the STA queue; a hit only touches the file so the sweep keeps it.</summary>
+/// A miss renders on the render queue; a hit only touches the file so the sweep keeps it.</summary>
 public sealed class PreviewCache
 {
     public const int JpegQuality = 88;
@@ -73,7 +73,7 @@ public sealed class PreviewCache
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
-    /// <summary>The cached JPEG path. Renders on the STA queue on a miss; touches the file on a hit.
+    /// <summary>The cached JPEG path. Renders on the render queue on a miss; touches the file on a hit.
     /// One AssetSources instance may be shared by any number of concurrent calls: this reads it on the caller's
     /// thread and then the render thread reads it again, and AssetSources is safe under both.</summary>
     public async Task<string> GetOrRenderAsync(
@@ -107,6 +107,11 @@ public sealed class PreviewCache
         {
             File.WriteAllBytes(temp, jpeg);
             File.Move(temp, path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && File.Exists(path))
+        {
+            // Another card drew the same picture at the same moment and it is being read already. The key names
+            // every input, so that file is this one.
         }
         finally
         {

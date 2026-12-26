@@ -911,7 +911,7 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
     private static IEnumerable<MapEntry> MapsIn(MapCatalog catalog, Pack pack) =>
         catalog.Layouts.Where(map => pack.FindFolder(map.FolderName) is { Files.Count: > 0 });
 
-    /// <summary>Fills the tiles in view order, one at a time, so the single render thread works down the page.
+    /// <summary>Fills the tiles in view order, a few at a time, so the render threads work down the page.
     /// Fire and forget, like PlatformsViewModel.LoadSelected.</summary>
     private async void Load(
         IReadOnlyList<PackTileViewModel> tiles,
@@ -920,18 +920,20 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
     {
         try
         {
-            foreach (var tile in tiles)
-            {
-                ct.ThrowIfCancellationRequested();
-                if (tile.Map is not null)
+            await InOrder.LoadAsync(
+                tiles,
+                async tile =>
                 {
-                    tile.Preview = await ComposeAsync(tile, pack, ct);
-                }
-                else if (tile.File is { } file)
-                {
-                    tile.Preview = await Shell.Services.Thumbnails.GetAsync(file.FullPath, file.MtimeTicks, ct);
-                }
-            }
+                    if (tile.Map is not null)
+                    {
+                        tile.Preview = await ComposeAsync(tile, pack, ct);
+                    }
+                    else if (tile.File is { } file)
+                    {
+                        tile.Preview = await Shell.Services.Thumbnails.GetAsync(file.FullPath, file.MtimeTicks, ct);
+                    }
+                },
+                ct);
         }
         catch (OperationCanceledException)
         {
@@ -973,8 +975,8 @@ public partial class PackDetailViewModel : PageViewModel, ITileSized
         ? $"Remove 1 file from pack '{packName}'? It is fully transparent and changes nothing in game. This cannot be undone."
         : $"Remove {count} files from pack '{packName}'? They are fully transparent and change nothing in game. This cannot be undone.";
 
-    /// <summary>The map drawn from the pack's own files through the preview cache, so the render is queued on the
-    /// one STA thread and kept on disk. AssetSources takes the pack as its second source, which means the pack's
+    /// <summary>The map drawn from the pack's own files through the preview cache, so the render is queued on a
+    /// render thread and kept on disk. AssetSources takes the pack as its second source, which means the pack's
     /// background when it ships one and the game's otherwise: what the pack put together looks like in game. A
     /// preview that cannot be composed falls back to a plain file tile; it is a picture, never an error dialog.</summary>
     private async Task<ImageSource?> ComposeAsync(PackTileViewModel tile, Pack pack, CancellationToken ct)

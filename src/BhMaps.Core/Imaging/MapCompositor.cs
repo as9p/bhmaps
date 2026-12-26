@@ -230,7 +230,7 @@ public static class MapCompositor
 
                 if (mode == PreviewMode.Both)
                 {
-                    DrawBackground(dc, level, sources, decoded);
+                    DrawBackground(dc, level, sources, decoded, stage.M11);
                 }
 
                 foreach (var placed in Walk(level))
@@ -302,7 +302,7 @@ public static class MapCompositor
 
         var path = sources.ResolveBackground(level.Backgrounds[0].AssetName);
         var decoded = new Dictionary<string, BitmapSource?>(StringComparer.OrdinalIgnoreCase);
-        var image = path is null ? null : Decode(path, decoded);
+        var image = path is null ? null : Decode(path, decoded, width, height);
         if (image is null || image.PixelWidth <= 0 || image.PixelHeight <= 0)
         {
             return;
@@ -316,8 +316,10 @@ public static class MapCompositor
         dc.Pop();
     }
 
-    /// <summary>Only the first Background element is drawn; the rest are parallax layers the preview leaves out.</summary>
-    private static void DrawBackground(DrawingContext dc, LevelDesc level, AssetSources sources, Dictionary<string, BitmapSource?> decoded)
+    /// <summary>Only the first Background element is drawn; the rest are parallax layers the preview leaves out.
+    /// <paramref name="scale" /> is how many pixels one level unit takes, which says how big it has to be read.</summary>
+    private static void DrawBackground(
+        DrawingContext dc, LevelDesc level, AssetSources sources, Dictionary<string, BitmapSource?> decoded, double scale)
     {
         if (level.Backgrounds.Count == 0)
         {
@@ -325,10 +327,10 @@ public static class MapCompositor
         }
 
         var path = sources.ResolveBackground(level.Backgrounds[0].AssetName);
-        var image = path is null ? null : Decode(path, decoded);
+        var camera = level.Camera;
+        var image = path is null ? null : Decode(path, decoded, camera.W * scale, camera.H * scale);
         if (image is not null)
         {
-            var camera = level.Camera;
             dc.DrawImage(image, new Rect(camera.X, camera.Y, camera.W, camera.H));
         }
     }
@@ -483,8 +485,12 @@ public static class MapCompositor
         }
     }
 
-    /// <summary>Decoded once per render. Null for a file that will not decode, which is drawn as nothing.</summary>
-    private static BitmapSource? Decode(string path, Dictionary<string, BitmapSource?> decoded)
+    /// <summary>Decoded once per render. Null for a file that will not decode, which is drawn as nothing. A picture
+    /// drawn no bigger than <paramref name="drawnWidth" /> by <paramref name="drawnHeight" /> may come back at a half
+    /// or a quarter of its size, still at least that big: a JPEG read that way is several times quicker. Zero, the
+    /// platform pieces' case, always reads the full size, because their own size places them.</summary>
+    private static BitmapSource? Decode(
+        string path, Dictionary<string, BitmapSource?> decoded, double drawnWidth = 0, double drawnHeight = 0)
     {
         if (decoded.TryGetValue(path, out var known))
         {
@@ -495,14 +501,17 @@ public static class MapCompositor
         try
         {
             using var stream = File.OpenRead(path);
-            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-            var frame = decoder.Frames[0];
-            if (frame.CanFreeze)
+            image = Smaller(stream, drawnWidth, drawnHeight);
+            if (image is null)
             {
-                frame.Freeze();
+                stream.Position = 0;
+                image = BitmapDecoder.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
             }
 
-            image = frame;
+            if (image.CanFreeze)
+            {
+                image.Freeze();
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or ArgumentException or OverflowException)
         {
@@ -511,5 +520,37 @@ public static class MapCompositor
 
         decoded[path] = image;
         return image;
+    }
+
+    /// <summary>The picture at a half or a quarter of its size when that still covers what is drawn, else null.</summary>
+    private static BitmapSource? Smaller(FileStream stream, double drawnWidth, double drawnHeight)
+    {
+        if (drawnWidth <= 0 || drawnHeight <= 0)
+        {
+            return null;
+        }
+
+        var header = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+        if (header is not JpegBitmapDecoder)
+        {
+            return null;
+        }
+
+        var width = header.Frames[0].PixelWidth;
+        var height = header.Frames[0].PixelHeight;
+        var by = new[] { 4, 2 }.FirstOrDefault(n => width / n >= drawnWidth && height / n >= drawnHeight);
+        if (by == 0)
+        {
+            return null;
+        }
+
+        stream.Position = 0;
+        var bitmap = new BitmapImage();
+        bitmap.BeginInit();
+        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        bitmap.DecodePixelWidth = width / by;
+        bitmap.StreamSource = stream;
+        bitmap.EndInit();
+        return bitmap;
     }
 }
