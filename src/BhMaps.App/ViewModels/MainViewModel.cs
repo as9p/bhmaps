@@ -1,11 +1,11 @@
 using System.Windows;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using BhMaps.App.Services;
 using BhMaps.App.ViewModels.Pages;
 using BhMaps.App.Views;
 using BhMaps.Core.Game;
 using BhMaps.Core.Hashing;
+using BhMaps.Core.Imaging;
 using BhMaps.Core.LevelData;
 using BhMaps.Core.Maps;
 using BhMaps.Core.Model;
@@ -2404,7 +2404,8 @@ public partial class MainViewModel : ObservableObject
                                     gamePath,
                                     progress,
                                     pictures,
-                                    picturePack?.Name),
+                                    picturePack?.Name,
+                                    ct),
                                 ct);
                         }
                     });
@@ -2499,7 +2500,10 @@ public partial class MainViewModel : ObservableObject
     /// (<paramref name="keepPictures"/>), which lays down the art already on, leaves alone a file the thumbnails
     /// record names whose jpg still has the recorded hash. A reset puts the game's own back and forgets the
     /// record. Off the UI thread: the render is the composite the map page builds, and the rest is file
-    /// copying.</summary>
+    /// copying. Everything that copies files or changes the record goes map by map; only the drawing and the
+    /// write of each finished picture run side by side, after every original has been kept. A cancel stops before
+    /// the next drawing and never in the loop before it, which is short: cut off there, the record would still
+    /// name pictures of the art that was replaced.</summary>
     private (int Written, int Pictures) WriteThumbnails(
         IReadOnlyList<(MapEntry Map, ThumbnailPlan Plan)> plans,
         bool reset,
@@ -2507,8 +2511,10 @@ public partial class MainViewModel : ObservableObject
         string gamePath,
         IProgress<string> progress,
         IReadOnlyList<PackPicture> pictures,
-        string? packName)
+        string? packName,
+        CancellationToken ct)
     {
+        var renders = new List<(string MapFolder, LevelDesc Level, List<ThumbnailTarget> Targets)>();
         var written = 0;
         var copied = 0;
         var recordPath = ThumbnailRecord.PathFor(Services.AppDataDir);
@@ -2528,13 +2534,12 @@ public partial class MainViewModel : ObservableObject
                 continue;
             }
 
-            progress.Report("Map-select thumbnail " + map.DisplayName);
             try
             {
                 // One render per level of the map, not one for the map: each of its own files is the picture of
                 // the level that names it, so a folder holding a big and a small level writes each file from
                 // its own level. Levels that share a file share the one render.
-                var composites = new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
+                var byLevel = new Dictionary<string, List<ThumbnailTarget>>(StringComparer.OrdinalIgnoreCase);
                 foreach (var target in plan.Targets)
                 {
                     // The game's own picture is kept before the first write over it, so every write can be
@@ -2572,14 +2577,13 @@ public partial class MainViewModel : ObservableObject
                     // The art changed, or the jpg is no longer the pack's (the user or the game changed it), so the
                     // record of it goes and the thumbnail is rendered from the art the map runs now.
                     ThumbnailRecord.Drop(recordPath, map.FolderName, target.FileName);
-                    if (!composites.TryGetValue(target.Level.LevelName, out var composite))
+                    if (!byLevel.TryGetValue(target.Level.LevelName, out var targets))
                     {
-                        composite = ThumbnailWriter.Render(target.Level, gamePath);
-                        composites[target.Level.LevelName] = composite;
+                        targets = byLevel[target.Level.LevelName] = [];
+                        renders.Add((map.FolderName, target.Level, targets));
                     }
 
-                    ThumbnailWriter.Write(composite, target.TargetPath);
-                    written++;
+                    targets.Add(target);
                 }
 
                 if (note.Length == 0)
@@ -2596,6 +2600,41 @@ public partial class MainViewModel : ObservableObject
                 _thumbnailNotes[map.FolderName] = $"Map-select thumbnail not written: {ex.Message}";
             }
         }
+
+        var gate = new object();
+        var done = 0;
+        Parallel.ForEach(
+            renders,
+            new ParallelOptions { MaxDegreeOfParallelism = RenderQueue.DefaultThreads, CancellationToken = ct },
+            render =>
+            {
+                var wrote = 0;
+                string? failure = null;
+                try
+                {
+                    var composite = ThumbnailWriter.Render(render.Level, gamePath);
+                    foreach (var target in render.Targets)
+                    {
+                        ThumbnailWriter.Write(composite, target.TargetPath);
+                        wrote++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    failure = $"Map-select thumbnail not written: {ex.Message}";
+                }
+
+                lock (gate)
+                {
+                    written += wrote;
+                    if (failure is not null)
+                    {
+                        _thumbnailNotes[render.MapFolder] = failure;
+                    }
+
+                    progress.Report($"Map-select thumbnails, {++done} of {renders.Count}");
+                }
+            });
 
         return (written, copied);
     }

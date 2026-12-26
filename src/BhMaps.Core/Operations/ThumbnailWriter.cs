@@ -99,16 +99,8 @@ public static class ThumbnailWriter
 
     /// <summary>Renders one level from the game folder at RenderWidth by RenderHeight and returns the frozen
     /// composite. Runs on any thread (MapCompositor.Render is thread free once the sources are read).</summary>
-    public static BitmapSource Render(LevelDesc level, string gamePath)
-    {
-        var composite = MapCompositor.Render(level, RenderWidth, RenderHeight, new AssetSources(gamePath));
-        if (composite.CanFreeze)
-        {
-            composite.Freeze();
-        }
-
-        return composite;
-    }
+    public static BitmapSource Render(LevelDesc level, string gamePath) =>
+        MapCompositor.Render(level, RenderWidth, RenderHeight, new AssetSources(gamePath));
 
     /// <summary>Scales the composite to Width by Height and writes JPEG at JpegQuality through AtomicFile.</summary>
     public static void Write(BitmapSource composite, string targetPath)

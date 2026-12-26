@@ -111,7 +111,8 @@ public sealed class AppHarness : IDisposable
         File.WriteAllBytes(Path.Combine(root, "BrawlhallaAir.swf"), SwfWriter.Uncompressed([Key]));
         Swz(root, "Dynamic.swz", Level("Grove"), Level("Wharf"));
         Swz(root, "Init.swz", LevelXml.Types(("Grove", "Twilight Grove", false, false), ("Wharf", "The Wharf", false, false))
-            .Replace("<LevelName>Grove</LevelName>", "<LevelName>Grove</LevelName><ThumbnailPNGFile>Grove.jpg</ThumbnailPNGFile>"));
+            .Replace("<LevelName>Grove</LevelName>", "<LevelName>Grove</LevelName><ThumbnailPNGFile>Grove.jpg</ThumbnailPNGFile>")
+            .Replace("<LevelName>Wharf</LevelName>", "<LevelName>Wharf</LevelName><ThumbnailPNGFile>Wharf.jpg</ThumbnailPNGFile>"));
         Swz(root, "Game.swz", LevelXml.Sets(("Ranked1v1", "Grove,Wharf")));
     }
 

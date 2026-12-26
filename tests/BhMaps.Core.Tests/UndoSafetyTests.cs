@@ -1,4 +1,5 @@
 using BhMaps.App.ViewModels;
+using BhMaps.Core.Operations;
 using BhMaps.Core.Tests.Helpers;
 
 namespace BhMaps.Core.Tests;
@@ -194,4 +195,42 @@ public class UndoSafetyTests
                 Assert.NotSame(before, app.Shell.Snapshot);
             }
         });
+
+    /// <summary>The map-select pictures are drawn side by side, so the game's own must all be kept before any is
+    /// replaced, each map must get its own picture, and Undo must put every one of them back.</summary>
+    [Fact]
+    public void MapSelectPicturesOfAnApplyAreKeptFirstAndComeBackWithUndo()
+    {
+        string[] names = ["Grove", "Wharf"];
+        string Picture(AppHarness app, string name) => Path.Combine(app.GameRoot, "images", "thumbnails", name + ".jpg");
+        AppHarness.Run(
+            app =>
+            {
+                foreach (var name in names)
+                {
+                    new FakeGameTree(Path.Combine(app.GameRoot, "images")).File("thumbnails", name + ".jpg", "the game's " + name);
+                }
+
+                SyntheticImage.SavePng(app.InGame("Backgrounds", "BG_Grove.jpg"), 100, 50, (_, _) => (255, 0, 0, 255));
+                SyntheticImage.SavePng(app.InGame("Backgrounds", "BG_Wharf.jpg"), 100, 50, (_, _) => (0, 0, 255, 255));
+            },
+            async app =>
+            {
+                await app.Shell.RunGameWriteAsync(
+                    "Applying", GroveA, (_, _) => Task.CompletedTask, "Applied.", artMaps: app.Shell.Snapshot!.Catalog.Maps);
+
+                foreach (var name in names)
+                {
+                    Assert.Equal(
+                        "the game's " + name,
+                        File.ReadAllText(Path.Combine(app.AppData, ThumbnailWriter.OriginalsFolderName, name + ".jpg")));
+                    var (r, _, b) = SyntheticImage.PixelAt(SyntheticImage.DecodeJpeg(File.ReadAllBytes(Picture(app, name))), 100, 80);
+                    Assert.Equal(name == "Grove", r > b);
+                }
+
+                await app.Shell.Status.UndoCommand.ExecuteAsync(null);
+
+                Assert.All(names, name => Assert.Equal("the game's " + name, File.ReadAllText(Picture(app, name))));
+            });
+    }
 }
