@@ -57,10 +57,20 @@ public static class PictureImporter
         var written = new List<string>();
         var failures = new List<FileFailure>();
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Task<byte[]>[] group = [];
         for (var i = 0; i < sourcePaths.Count; i++)
         {
             var source = sourcePaths[i];
             ct.ThrowIfCancellationRequested();
+
+            // The fitting is the slow part, so a few pictures at a time are fitted side by side. They are written one
+            // after another in their own order, which is what the names depend on.
+            if (i % RenderQueue.DefaultThreads == 0)
+            {
+                group = sourcePaths.Skip(i).Take(RenderQueue.DefaultThreads)
+                    .Select(path => Task.Run(() => BackgroundFitter.Fit(path, options), CancellationToken.None))
+                    .ToArray();
+            }
 
             // Keeps every picture in one call: a name this call already wrote becomes "photo (2).jpg". A file left by
             // an earlier import is still overwritten.
@@ -70,7 +80,10 @@ public static class PictureImporter
             progress?.Report(Path.Combine(AssetPath.BackgroundsFolder, name));
             try
             {
-                var bytes = BackgroundFitter.Fit(source, options);
+                // The whole group is read before its first picture is written: a source can be a file of this same
+                // pack that an earlier one is about to replace.
+                ((IAsyncResult)Task.WhenAll(group)).AsyncWaitHandle.WaitOne();
+                var bytes = group[i % RenderQueue.DefaultThreads].GetAwaiter().GetResult();
                 Directory.CreateDirectory(targetDir);
                 FileOps.WriteAllBytes(target, bytes);
                 taken.Add(name);
