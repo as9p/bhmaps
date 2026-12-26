@@ -10,19 +10,29 @@ public static class TransparentPng
     /// <summary>How many rows are read before the check looks at them.</summary>
     private const int RowsAtOnce = 32;
 
-    /// <summary>True only for a decodable image whose every pixel has alpha 0.
-    /// False for anything else, including unreadable files. The picture is decoded row by row and the answer is
+    /// <summary>True only for a complete PNG whose every pixel has alpha 0.
+    /// False for anything else, including unreadable, cut-off and damaged files. The picture is decoded row by row and the answer is
     /// given at the first pixel that shows, so real art costs a few rows and only a clear picture is read whole.</summary>
     public static bool IsFullyTransparent(string path) => Read(path) ?? false;
 
-    /// <summary>The same answer, or null for a file that could not be read this time, for a caller that keeps it.</summary>
+    /// <summary>The same answer, or null for a file that could not be read to its end, for a caller that keeps it or
+    /// tells the user.</summary>
     public static bool? Read(string path)
     {
         try
         {
             using var stream = File.OpenRead(path);
             var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.None);
-            return IsFullyTransparent(decoder.Frames[0]);
+            if (!IsFullyTransparent(decoder.Frames[0]))
+            {
+                return false;
+            }
+
+            // The part of a damaged file that Windows could not read looks clear too, and may have held the art.
+            var file = new byte[stream.Length];
+            stream.Position = 0;
+            stream.ReadExactly(file);
+            return WholePng.Check(file) ? true : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or ArgumentException or OverflowException)
         {

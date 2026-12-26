@@ -279,6 +279,56 @@ public class KeepArtTests
                 Assert.Equal(app.InPack("Mine", "Grove", "c.png"), Assert.Single(app.Dialogs.Failures).Path);
             });
 
+    /// <summary>What is left of a cut-off picture can look clear while its art was in the missing part. One is cut
+    /// before the pack is looked at, the other between the look and the Remove.</summary>
+    [Fact]
+    public void RemovingTransparentFilesKeepsACutOffPicture() =>
+        AppHarness.Run(
+            app =>
+            {
+                SaveClear(app.InPack("Mine", "Grove", "clear.png"));
+                SaveClear(app.InPack("Mine", "Grove", "later.png"));
+                SyntheticImage.SavePng(app.InPack("Mine", "Grove", "cut.png"), 300, 1200, (x, y) =>
+                    ((byte)(x * y), (byte)(x + y), (byte)(x ^ y), (byte)(y >= 1150 ? 255 : 0)));
+                CutInHalf(app.InPack("Mine", "Grove", "cut.png"));
+            },
+            async app =>
+            {
+                var page = app.Shell.PackDetail;
+                page.Pack = Named(app, "Mine");
+                page.Refresh(app.Shell.Snapshot!);
+                for (var i = 0; !page.HasTransparent && i < 200; i++)
+                {
+                    await Task.Delay(20);
+                }
+
+                Assert.StartsWith("2 files", page.TransparentText);
+                foreach (var name in new[] { "clear.png", "later.png" })
+                {
+                    using (await HoldAsync(app.InPack("Mine", "Grove", name)))
+                    {
+                        // The page is done reading it for its preview.
+                    }
+                }
+
+                CutInHalf(app.InPack("Mine", "Grove", "later.png"));
+                await page.RemoveTransparentCommand.ExecuteAsync(null);
+
+                Assert.True(File.Exists(app.InPack("Mine", "Grove", "cut.png")));
+                Assert.True(File.Exists(app.InPack("Mine", "Grove", "later.png")));
+                Assert.False(File.Exists(app.InPack("Mine", "Grove", "clear.png")));
+                Assert.Equal(app.InPack("Mine", "Grove", "later.png"), Assert.Single(app.Dialogs.Failures).Path);
+            });
+
+    private static void SaveClear(string path) =>
+        SyntheticImage.SavePng(path, 300, 300, (x, y) => ((byte)(x * y), (byte)x, (byte)y, 0));
+
+    private static void CutInHalf(string path)
+    {
+        using var file = File.OpenWrite(path);
+        file.SetLength(file.Length / 2);
+    }
+
     [Fact]
     public void ARecordInUseIsNotReplacedByAnEmptyOne()
     {
