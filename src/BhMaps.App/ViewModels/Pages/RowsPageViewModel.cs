@@ -283,8 +283,7 @@ public abstract partial class RowsPageViewModel : PageViewModel, ITileSized
     }
 
     /// <summary>The cards that get a row, in row order. The Maps page rebuilt its cards first (it is first in the
-    /// shell's page list), so its tag for each map is the one this page shows rather than a second copy of the
-    /// rule that works it out.</summary>
+    /// shell's page list), so this page draws from the same cards.</summary>
     private List<MapCardViewModel> RowCards(ScanSnapshot snapshot) =>
         [
             .. Shell.Maps.AllCards.Where(card => !OneRowPerFolder

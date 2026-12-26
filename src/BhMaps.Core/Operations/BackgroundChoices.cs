@@ -10,9 +10,6 @@ public sealed record BackgroundChoice(Pack Pack, GameFile File);
 /// page (addendum B) both ask this, so the rule lives in Core and neither of them carries a copy of it.</summary>
 public static class BackgroundChoices
 {
-    /// <summary>The folder a pack keeps its background pictures in. Every other folder is a map.</summary>
-    private const string BackgroundsFolder = "Backgrounds";
-
     /// <summary>Every pack holding a picture under the slot's own file name: the Default pack first, then the
     /// rest in the order they were given, which is the order the Packs page lists them in. A slot borrowed from
     /// a theme folder through "../" is still one file in the pack's Backgrounds folder, so the name is resolved
@@ -23,7 +20,7 @@ public static class BackgroundChoices
         var choices = new List<BackgroundChoice>();
         foreach (var pack in packs)
         {
-            if (pack.FindFolder(BackgroundsFolder)?.FindFile(fileName) is { } file)
+            if (pack.FindFolder(AssetPath.BackgroundsFolder)?.FindFile(fileName) is { } file)
             {
                 choices.Add(new BackgroundChoice(pack, file));
             }

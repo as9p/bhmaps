@@ -1,4 +1,5 @@
 using BhMaps.Core.Imaging;
+using BhMaps.Core.LevelData;
 using BhMaps.Core.Model;
 using BhMaps.Core.Scanning;
 using BhMaps.Core.Storage;
@@ -18,9 +19,6 @@ public sealed record PictureImportResult(IReadOnlyList<string> Written, IReadOnl
 /// <summary>Turns loose pictures into pack backgrounds. Never moves or deletes a source; overwrites same-named files.</summary>
 public static class PictureImporter
 {
-    /// <summary>The folder every background lives in, inside the pack and inside the game tree.</summary>
-    public const string BackgroundsFolder = "Backgrounds";
-
     /// <summary>The shared fit table, so an import fills a slot the way the editors fill theirs (3.0 E).</summary>
     public static FitOptions ToFitOptions(PictureFit fit) => PictureFits.Options(fit);
 
@@ -31,7 +29,7 @@ public static class PictureImporter
     /// dodge. A pack that does not exist yet holds nothing.</summary>
     public static IReadOnlyList<string> ExistingNames(string libraryPath, string packName)
     {
-        var folder = Path.Combine(PackScanner.PackRootFor(libraryPath, packName), BackgroundsFolder);
+        var folder = Path.Combine(PackScanner.PackRootFor(libraryPath, packName), AssetPath.BackgroundsFolder);
         try
         {
             return [.. Directory.EnumerateFiles(folder).Select(Path.GetFileName).OfType<string>()];
@@ -55,7 +53,7 @@ public static class PictureImporter
         }
 
         var options = ToFitOptions(fit);
-        var targetDir = Path.Combine(PackScanner.PackRootFor(libraryPath, packName), BackgroundsFolder);
+        var targetDir = Path.Combine(PackScanner.PackRootFor(libraryPath, packName), AssetPath.BackgroundsFolder);
         var written = new List<string>();
         var failures = new List<FileFailure>();
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -63,10 +61,13 @@ public static class PictureImporter
         {
             var source = sourcePaths[i];
             ct.ThrowIfCancellationRequested();
-            var name = FreeName(
+
+            // Keeps every picture in one call: a name this call already wrote becomes "photo (2).jpg". A file left by
+            // an earlier import is still overwritten.
+            var name = PictureNames.Unique(
                 names is not null && i < names.Count ? names[i] : TargetFileName(source), taken);
             var target = Path.Combine(targetDir, name);
-            progress?.Report(Path.Combine(BackgroundsFolder, name));
+            progress?.Report(Path.Combine(AssetPath.BackgroundsFolder, name));
             try
             {
                 var bytes = BackgroundFitter.Fit(source, options);
@@ -83,27 +84,5 @@ public static class PictureImporter
 
         Directory.CreateDirectory(targetDir);
         return new PictureImportResult(written, failures);
-    }
-
-    /// <summary>Keeps every picture in one call: a name this call already wrote becomes "photo (2).jpg", then "photo (3).jpg". A file left by an earlier import is still overwritten.</summary>
-    private static string FreeName(string name, HashSet<string> taken)
-    {
-        if (!taken.Contains(name))
-        {
-            return name;
-        }
-
-        var stem = Path.GetFileNameWithoutExtension(name);
-        var extension = Path.GetExtension(name);
-        var next = 2;
-        string candidate;
-        do
-        {
-            candidate = $"{stem} ({next}){extension}";
-            next++;
-        }
-        while (taken.Contains(candidate));
-
-        return candidate;
     }
 }

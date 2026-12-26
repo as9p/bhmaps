@@ -39,20 +39,7 @@ public static class PackDeleter
             return $"Refusing to delete '{target}': it is not a pack folder under '{libraryRoot}'.";
         }
 
-        if (!Directory.Exists(target))
-        {
-            return $"Pack folder not found: {target}";
-        }
-
-        try
-        {
-            FileOps.DeleteFolder(target);
-            return null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return ex.Message;
-        }
+        return DeleteGuarded(target);
     }
 
     /// <summary>The path guard on its own. Internal so tests can reach it with paths a valid pack name can never produce.</summary>
@@ -67,6 +54,12 @@ public static class PackDeleter
             return $"Refusing to delete '{target}': it is not a pack folder under '{packsRoot}'.";
         }
 
+        return DeleteGuarded(target);
+    }
+
+    /// <summary>The delete behind both guards. Null when the folder is gone, else what stopped it.</summary>
+    private static string? DeleteGuarded(string target)
+    {
         if (!Directory.Exists(target))
         {
             return $"Pack folder not found: {target}";
@@ -83,6 +76,6 @@ public static class PackDeleter
         }
     }
 
-    private static string WithTrailingSeparator(string path) =>
+    internal static string WithTrailingSeparator(string path) =>
         path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
 }

@@ -86,14 +86,14 @@ public partial class BackgroundsViewModel : RowsPageViewModel
         }
     }
 
-    /// <summary>Addendum B's order, with spec 4's switch on the end: the in-game choice first with the check, then
-    /// each pack that has a picture for this map's slot in the Packs page order, then, while the switch is on,
-    /// every any-map picture. An any-map picture the game is showing is first whatever the switch says, because it
-    /// is the in-game choice.</summary>
     /// <summary>3.2: the background belongs to the art folder, which every layout of it shares, so one row per
     /// folder, named by its primary layout.</summary>
     protected override bool OneRowPerFolder => true;
 
+    /// <summary>Addendum B's order, with spec 4's switch on the end: the in-game choice first with the check, then
+    /// each pack that has a picture for this map's slot in the Packs page order, then, while the switch is on,
+    /// every any-map picture. An any-map picture the game is showing is first whatever the switch says, because it
+    /// is the in-game choice.</summary>
     protected override MapRowViewModel BuildRow(MapCardViewModel card, MapStatus? status, ScanSnapshot snapshot)
     {
         var map = snapshot.Catalog.ByFolder(card.FolderName) ?? card.Map;
@@ -140,8 +140,8 @@ public partial class BackgroundsViewModel : RowsPageViewModel
     }
 
     /// <summary>Addendum B: the map's name, then every thumbnail's caption and file name, one per line, so a
-    /// search for a pack name or a file name keeps the rows that offer it.</summary>
-    /// <summary>3.2: every layout's name is in it too, so a search for Small World's End still finds the row.</summary>
+    /// search for a pack name or a file name keeps the rows that offer it. 3.2: every
+    /// layout's name is in it too, so a search for Small World's End still finds the row.</summary>
     private static string Haystack(
         MapEntry map, IReadOnlyList<PictureTileViewModel> pictures, IReadOnlyList<MapEntry> layouts) =>
         string.Join(

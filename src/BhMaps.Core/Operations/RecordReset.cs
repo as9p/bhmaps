@@ -33,11 +33,25 @@ public static class RecordReset
         return matched;
     }
 
-    /// <summary>Record paths relative to libraryPath for the undo capture: both record files of every matched pack.</summary>
-    public static IReadOnlyList<string> UndoPaths(IReadOnlyList<Pack> matched, string libraryPath)
+    /// <summary>The same for several maps, by map folder name.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<Pack>> MatchedPacks(
+        IReadOnlyList<MapEntry> maps, IReadOnlyDictionary<string, MapStatus> statuses, IReadOnlyList<Pack> packs)
+    {
+        var matched = new Dictionary<string, IReadOnlyList<Pack>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var map in maps)
+        {
+            matched[map.FolderName] = MatchedPacks(map, statuses.GetValueOrDefault(map.FolderName), packs);
+        }
+
+        return matched;
+    }
+
+    /// <summary>Record paths relative to libraryPath for the undo capture: both record files of every matched pack,
+    /// each pack once.</summary>
+    public static IReadOnlyList<string> UndoPaths(IEnumerable<Pack> matched, string libraryPath)
     {
         var paths = new List<string>();
-        foreach (var pack in matched)
+        foreach (var pack in matched.DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
         {
             Add(PlatformEditRecord.PathFor(pack.FullPath));
             Add(BackgroundEditRecord.PathFor(pack.FullPath));

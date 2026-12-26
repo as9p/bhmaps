@@ -48,8 +48,6 @@ public partial class BackgroundEditorViewModel : ObservableObject
     /// entry names has gone from the library.</summary>
     public const string PictureGoneText = "missing. Showing the saved file.";
 
-    private const string BackgroundsFolder = "Backgrounds";
-
     private readonly AppServices _services;
     private readonly IDialogs _dialogs;
     private readonly BackgroundEditorRequest _request;
@@ -92,7 +90,7 @@ public partial class BackgroundEditorViewModel : ObservableObject
         // The tile's own pack, so Save replaces the picture the user was looking at. Opened from anywhere else
         // it is a fresh Custom Pack N (3.6 E2, 3.9.3): custom backgrounds are a pack of their own.
         var requested = packNames.FirstOrDefault(p => p.Equals(request.PackName, StringComparison.OrdinalIgnoreCase));
-        PackName = requested ?? PackNames.NextFree(TakenPackNames());
+        PackName = requested ?? PackNames.NextFree(PackNames.InUse(_services.LibraryPath, PackChoices));
         ValuesFromText = "";
 
         // Last: the change hook reads everything above it.
@@ -621,7 +619,7 @@ public partial class BackgroundEditorViewModel : ObservableObject
             startPack,
             Path.GetFileNameWithoutExtension(SourcePath),
             pack => PictureImporter.ExistingNames(_services.LibraryPath, pack),
-            TakenPackNames());
+            PackNames.InUse(_services.LibraryPath, PackChoices));
         if (!_dialogs.AddAsNew(popup))
         {
             return;
@@ -637,27 +635,6 @@ public partial class BackgroundEditorViewModel : ObservableObject
             _fileNameOverride = null;
             PackName = packBefore;
         }
-    }
-
-    /// <summary>Every pack name a new pack must not reuse: the list's, plus folders on disk the snapshot has not
-    /// picked up.</summary>
-    private List<string> TakenPackNames()
-    {
-        var names = PackChoices.ToList();
-        var root = PackScanner.PacksRoot(_services.LibraryPath);
-        try
-        {
-            if (Directory.Exists(root))
-            {
-                names.AddRange(Directory.EnumerateDirectories(root).Select(Path.GetFileName).OfType<string>());
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // An unreadable packs folder leaves the list's names, which is what the editor saves against anyway.
-        }
-
-        return names;
     }
 
     private async Task SaveAsync(bool apply)
@@ -734,7 +711,7 @@ public partial class BackgroundEditorViewModel : ObservableObject
     }
 
     private string PackFilePath() =>
-        Path.Combine(PackScanner.PackRootFor(_services.LibraryPath, EffectivePackName), BackgroundsFolder, PackFileName());
+        Path.Combine(PackScanner.PackRootFor(_services.LibraryPath, EffectivePackName), AssetPath.BackgroundsFolder, PackFileName());
 
     /// <summary>The name Save writes under: the map's slot, or under All maps the source's own name, which is what
     /// makes the file an any-map picture rather than one map's (spec 5). A source already named like a slot gets

@@ -37,20 +37,27 @@ public sealed class ThumbnailProvider
             ct);
     }
 
+    /// <summary>The picture decoded and frozen on the calling thread, so nothing is read from disk while it draws, at
+    /// its own size when decodeWidth is 0. Throws what the file or the decoder throws.</summary>
+    public static BitmapSource Load(string fullPath, int decodeWidth = 0)
+    {
+        using var stream = File.OpenRead(fullPath);
+        var bitmap = new BitmapImage();
+        bitmap.BeginInit();
+        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        bitmap.DecodePixelWidth = decodeWidth;
+        bitmap.StreamSource = stream;
+        bitmap.EndInit();
+        bitmap.Freeze();
+        return bitmap;
+    }
+
     /// <summary>Decodes at DecodeWidth pixels wide. Returns null for a missing, malformed or undecodable path.</summary>
     public static BitmapSource? Decode(string fullPath)
     {
         try
         {
-            using var stream = File.OpenRead(fullPath);
-            var bitmap = new BitmapImage();
-            bitmap.BeginInit();
-            bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.DecodePixelWidth = DecodeWidth;
-            bitmap.StreamSource = stream;
-            bitmap.EndInit();
-            bitmap.Freeze();
-            return bitmap;
+            return Load(fullPath, DecodeWidth);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or ArgumentException)
         {

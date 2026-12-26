@@ -696,7 +696,7 @@ public partial class MapPanelViewModel : ObservableObject
                 async () =>
                 {
                     var path = await previews.GetOrRenderAsync(level, width, height, sources, ct, mode: mode).ConfigureAwait(false);
-                    return Decode(path);
+                    return ThumbnailProvider.Load(path);
                 },
                 ct);
         }
@@ -725,17 +725,4 @@ public partial class MapPanelViewModel : ObservableObject
         Path.GetExtension(fullPath).Equals(".png", StringComparison.OrdinalIgnoreCase)
             ? Task.Run(() => TransparentPng.IsFullyTransparent(fullPath), ct)
             : Task.FromResult(false);
-
-    /// <summary>Decoded whole and frozen off the UI thread, so nothing is read from disk while the panel draws.</summary>
-    private static ImageSource Decode(string path)
-    {
-        using var stream = File.OpenRead(path);
-        var bitmap = new BitmapImage();
-        bitmap.BeginInit();
-        bitmap.CacheOption = BitmapCacheOption.OnLoad;
-        bitmap.StreamSource = stream;
-        bitmap.EndInit();
-        bitmap.Freeze();
-        return bitmap;
-    }
 }

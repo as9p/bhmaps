@@ -13,7 +13,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace BhMaps.App.ViewModels.Pages;
 
-/// <summary>Spec 3.1: the chip row with "Select all" at its right end, and the grid of composed map cards.
+/// <summary>Spec 3.1: the chip row and the grid of composed map cards.
 /// No summary bar and no composition bars; the header carries the search box, the zoom and Reset all to
 /// default, so nothing the chips do can move the slider.</summary>
 public partial class MapsViewModel : PageViewModel, ITileSized
@@ -223,17 +223,7 @@ public partial class MapsViewModel : PageViewModel, ITileSized
             .ToList();
 
         // Spec 7: every map goes back to default, so every remembered edit for every map goes too.
-        var matched = new Dictionary<string, IReadOnlyList<Pack>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var map in snapshot.Catalog.Maps)
-        {
-            snapshot.MapStatuses.TryGetValue(map.FolderName, out var status);
-            matched[map.FolderName] = RecordReset.MatchedPacks(map, status, snapshot.Packs);
-        }
-
-        var allMatched = matched.Values
-            .SelectMany(packs => packs)
-            .DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var matched = RecordReset.MatchedPacks(snapshot.Catalog.Maps, snapshot.MapStatuses, snapshot.Packs);
 
         ResetOutcome? outcome = null;
         await Shell.RunGameWriteAsync(
@@ -252,7 +242,7 @@ public partial class MapsViewModel : PageViewModel, ITileSized
             defaultPack is null
                 ? $"Reset {MainViewModel.Count(count, "folder")}. Brawlhalla puts its own art back on the next launch."
                 : $"Reset {MainViewModel.Count(count, "map")} to the Default pack.",
-            libraryUndoPaths: RecordReset.UndoPaths(allMatched, Shell.Services.LibraryPath),
+            libraryUndoPaths: RecordReset.UndoPaths(matched.Values.SelectMany(packs => packs), Shell.Services.LibraryPath),
             artMaps: snapshot.Catalog.Maps,
             resetThumbnails: true,
             // Without a Default pack the reset deletes rather than copies, so there is no source to record.
@@ -337,17 +327,7 @@ public partial class MapsViewModel : PageViewModel, ITileSized
 
         // Spec 7: each map's files go back to default, so the edits the packs that map matches remembered for it
         // go too. The packs are read from the scan the reset started from, once per map.
-        var matched = new Dictionary<string, IReadOnlyList<Pack>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var map in maps)
-        {
-            snapshot.MapStatuses.TryGetValue(map.FolderName, out var status);
-            matched[map.FolderName] = RecordReset.MatchedPacks(map, status, snapshot.Packs);
-        }
-
-        var allMatched = matched.Values
-            .SelectMany(packs => packs)
-            .DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var matched = RecordReset.MatchedPacks(maps, snapshot.MapStatuses, snapshot.Packs);
 
         var resetPaths = maps.SelectMany(m => PackApplier.ResetMapPaths(snapshot.Tree, m, defaultPack))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -368,7 +348,7 @@ public partial class MapsViewModel : PageViewModel, ITileSized
                 },
                 ct),
             $"Reset {MainViewModel.Count(maps.Count, "map")} to the Default pack.",
-            libraryUndoPaths: RecordReset.UndoPaths(allMatched, Shell.Services.LibraryPath),
+            libraryUndoPaths: RecordReset.UndoPaths(matched.Values.SelectMany(packs => packs), Shell.Services.LibraryPath),
             artMaps: maps,
             resetThumbnails: true,
             sources: AppliedSources.FromPack(defaultPack, resetPaths));

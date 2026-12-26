@@ -1,3 +1,4 @@
+using BhMaps.Core.LevelData;
 using BhMaps.Core.Maps;
 using BhMaps.Core.Model;
 using BhMaps.Core.Operations;
@@ -36,8 +37,6 @@ public static class PackCopier
 {
     public const string PacksFolderName = "packs";
 
-    public const string BackgroundsFolder = "Backgrounds";
-
     public const string BackgroundExtension = ".jpg";
 
     private static readonly string[] RecordFileNames = [PlatformEditRecord.FileName, BackgroundEditRecord.FileName];
@@ -72,13 +71,13 @@ public static class PackCopier
     public static IReadOnlyList<string> BackgroundFiles(Pack pack, MapEntry map, MapCatalog catalog)
     {
         var files = new List<string>();
-        foreach (var file in pack.FindFolder(BackgroundsFolder)?.Files ?? Array.Empty<GameFile>())
+        foreach (var file in pack.FindFolder(AssetPath.BackgroundsFolder)?.Files ?? Array.Empty<GameFile>())
         {
             if (Path.GetExtension(file.Name).Equals(BackgroundExtension, StringComparison.OrdinalIgnoreCase)
                 && MapForSlot(catalog, file.Name) is { } owner
                 && owner.FolderName.Equals(map.FolderName, StringComparison.OrdinalIgnoreCase))
             {
-                files.Add(Path.Combine(BackgroundsFolder, file.Name));
+                files.Add(Path.Combine(AssetPath.BackgroundsFolder, file.Name));
             }
         }
 
@@ -321,7 +320,7 @@ public static class PackCopier
 
         var removed = new List<string>();
         var failures = new List<FileFailure>();
-        DeleteFiles(pack, [Path.Combine(BackgroundsFolder, fileName)], removed, failures);
+        DeleteFiles(pack, [Path.Combine(AssetPath.BackgroundsFolder, fileName)], removed, failures);
         DropBackgroundEntries(pack, [fileName], removed);
         return new PackCopyResult([], removed, false, failures);
     }
@@ -608,7 +607,7 @@ public static class PackCopier
         var dropped = false;
         foreach (var slot in slots)
         {
-            dropped |= backgrounds.Remove(Path.Combine(BackgroundsFolder, slot));
+            dropped |= backgrounds.Remove(Path.Combine(AssetPath.BackgroundsFolder, slot));
         }
 
         if (dropped)
@@ -654,7 +653,7 @@ public static class PackCopier
         var record = BackgroundEditRecord.LoadToChange(target.FullPath);
         var changed = false;
         foreach (var relativePath in written.Where(
-            r => r.StartsWith(BackgroundsFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+            r => r.StartsWith(AssetPath.BackgroundsFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
         {
             if (from.Entry(relativePath) is { } entry)
             {

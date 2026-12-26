@@ -1,4 +1,5 @@
 using BhMaps.Core.Imaging;
+using BhMaps.Core.LevelData;
 using BhMaps.Core.Model;
 using BhMaps.Core.Storage;
 
@@ -7,8 +8,6 @@ namespace BhMaps.Core.Operations;
 /// <summary>Writes one image into a map's background slots. The source file is never modified.</summary>
 public static class BackgroundApplier
 {
-    private const string BackgroundsFolder = "Backgrounds";
-
     /// <summary>Writes the source into the game's Backgrounds folder under every slot name,
     /// fitting with Cover to 2048x1151 only when the source size differs.
     /// The fit runs once and is reused for every slot.</summary>
@@ -31,13 +30,13 @@ public static class BackgroundApplier
             return new ApplyResult(0, [new FileFailure(sourcePath, ex.Message)]);
         }
 
-        var targetDir = Path.Combine(gamePath, BackgroundsFolder);
+        var targetDir = Path.Combine(gamePath, AssetPath.BackgroundsFolder);
         var copied = 0;
         var failures = new List<FileFailure>();
         foreach (var slot in slots)
         {
             ct.ThrowIfCancellationRequested();
-            progress?.Report($"{BackgroundsFolder}\\{slot}");
+            progress?.Report($"{AssetPath.BackgroundsFolder}\\{slot}");
             WriteOne(bytes, targetDir, slot, ref copied, failures);
         }
 
@@ -46,7 +45,7 @@ public static class BackgroundApplier
 
     /// <summary>Relative paths this apply would write, for the undo snapshot.</summary>
     public static IReadOnlyList<string> TargetPaths(IReadOnlyList<string> slots) =>
-        slots.Select(slot => Path.Combine(BackgroundsFolder, slot)).ToList();
+        slots.Select(slot => Path.Combine(AssetPath.BackgroundsFolder, slot)).ToList();
 
     /// <summary>The bytes every slot gets: the source untouched when it already measures 2048x1151, otherwise one Cover fit.</summary>
     private static byte[] ReadFitted(string sourcePath)

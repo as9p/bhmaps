@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows.Media;
 using BhMaps.App.Services;
+using BhMaps.Core.LevelData;
 using BhMaps.Core.Maps;
 using BhMaps.Core.Model;
 using BhMaps.Core.Packs;
@@ -183,7 +184,7 @@ public sealed partial class ImportFromPackViewModel : ObservableObject
             });
         }
 
-        foreach (var file in source.Pack.FindFolder(PackCopier.BackgroundsFolder)?.Files ?? Array.Empty<GameFile>())
+        foreach (var file in source.Pack.FindFolder(AssetPath.BackgroundsFolder)?.Files ?? Array.Empty<GameFile>())
         {
             if (!Path.GetExtension(file.Name).Equals(PackCopier.BackgroundExtension, StringComparison.OrdinalIgnoreCase)
                 || PackCopier.MapForSlot(catalog, file.Name) is not null)
@@ -191,7 +192,7 @@ public sealed partial class ImportFromPackViewModel : ObservableObject
                 continue;
             }
 
-            var relative = Path.Combine(PackCopier.BackgroundsFolder, file.Name);
+            var relative = Path.Combine(AssetPath.BackgroundsFolder, file.Name);
             var here = File.Exists(Path.Combine(_target.FullPath, relative));
             Add(LooseRows, new PackImportRowViewModel(
                 null, relative, file.Name, here ? "already here" : file.Name, here, file.FullPath)
@@ -274,7 +275,7 @@ public sealed partial class ImportFromPackViewModel : ObservableObject
         var maps = _shell.Snapshot is { } snapshot
             ? snapshot.Catalog.Maps.Count(m => pack.FindFolder(m.FolderName) is { Files.Count: > 0 })
             : 0;
-        var backgrounds = pack.FindFolder(PackCopier.BackgroundsFolder)?.Files.Count ?? 0;
+        var backgrounds = pack.FindFolder(AssetPath.BackgroundsFolder)?.Files.Count ?? 0;
         return new PackSourceRow(
             pack,
             $"{pack.Name}  {MainViewModel.Count(maps, "map")}, {MainViewModel.Count(backgrounds, "background")}");

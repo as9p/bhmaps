@@ -1,6 +1,7 @@
 using BhMaps.App.Services;
 using BhMaps.App.ViewModels.Pages;
 using BhMaps.Core.Imaging;
+using BhMaps.Core.LevelData;
 using BhMaps.Core.Maps;
 using BhMaps.Core.Model;
 using BhMaps.Core.Operations;
@@ -39,8 +40,6 @@ public partial class PackFileRowViewModel : ObservableObject
 /// twin of <see cref="MapPanelViewModel"/>.</summary>
 public partial class PackDrawerViewModel : ObservableObject
 {
-    private const string BackgroundsFolder = "Backgrounds";
-
     private readonly MainViewModel _shell;
     private readonly PackDetailViewModel _page;
     private readonly Pack _pack;
@@ -120,7 +119,7 @@ public partial class PackDrawerViewModel : ObservableObject
         }
 
         var folder = pack.FindFolder(map.FolderName)?.Files ?? Array.Empty<GameFile>();
-        var backgrounds = pack.FindFolder(BackgroundsFolder)?.Files ?? Array.Empty<GameFile>();
+        var backgrounds = pack.FindFolder(AssetPath.BackgroundsFolder)?.Files ?? Array.Empty<GameFile>();
         var slots = backgrounds.Where(f => map.BackgroundSlots.Any(s => s.Equals(f.Name, StringComparison.OrdinalIgnoreCase)));
         return [.. folder, .. slots];
     }
