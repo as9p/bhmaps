@@ -244,6 +244,22 @@ public class MapCompositorTests
         Assert.Null(sources.ResolveAsset(@"Grove\missing.png"));
     }
 
+    /// <summary>The answer for a pack file outlives the sources that asked, so a file saved over since is read again.</summary>
+    [Fact]
+    public void ResolveAsset_ReadsAPackFileAgainOnceItChanged()
+    {
+        using var game = new TempDir();
+        using var pack = new TempDir();
+        var gameA = Solid(game, @"Grove\a.png", 255, 0, 0);
+        SyntheticImage.SavePng(Path.Combine(pack.Path, @"Grove\a.png"), 16, 16, (_, _) => (0, 0, 0, 0));
+        Assert.Equal(gameA, new AssetSources(game.Path, pack.Path).ResolveAsset(@"Grove\a.png"));
+
+        var packA = Solid(pack, @"Grove\a.png", 0, 255, 0);
+        File.SetLastWriteTimeUtc(packA, DateTime.UtcNow.AddMinutes(1));
+
+        Assert.Equal(packA, new AssetSources(game.Path, pack.Path).ResolveAsset(@"Grove\a.png"));
+    }
+
     [Fact]
     public void Render_SkipsMissingAssetsInsteadOfThrowing()
     {

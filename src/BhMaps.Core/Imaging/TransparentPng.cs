@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -6,14 +7,18 @@ namespace BhMaps.Core.Imaging;
 /// <summary>Spots platform art that changes nothing in game because every pixel is clear. Safe to call from any thread.</summary>
 public static class TransparentPng
 {
+    /// <summary>How many rows are read before the check looks at them.</summary>
+    private const int RowsAtOnce = 32;
+
     /// <summary>True only for a decodable image whose every pixel has alpha 0.
-    /// False for anything else, including unreadable files.</summary>
+    /// False for anything else, including unreadable files. The picture is decoded row by row and the answer is
+    /// given at the first pixel that shows, so real art costs a few rows and only a clear picture is read whole.</summary>
     public static bool IsFullyTransparent(string path)
     {
         try
         {
             using var stream = File.OpenRead(path);
-            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.None);
             return IsFullyTransparent(decoder.Frames[0]);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or ArgumentException or OverflowException)
@@ -30,14 +35,20 @@ public static class TransparentPng
         try
         {
             var converted = new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
-            var stride = bitmap.PixelWidth * 4;
-            var pixels = new byte[stride * bitmap.PixelHeight];
-            converted.CopyPixels(pixels, stride, 0);
-            for (var i = 3; i < pixels.Length; i += 4)
+            var width = bitmap.PixelWidth;
+            var height = bitmap.PixelHeight;
+            var stride = width * 4;
+            var pixels = new byte[stride * Math.Min(RowsAtOnce, height)];
+            for (var y = 0; y < height; y += RowsAtOnce)
             {
-                if (pixels[i] != 0)
+                var rows = Math.Min(RowsAtOnce, height - y);
+                converted.CopyPixels(new Int32Rect(0, y, width, rows), pixels, stride, 0);
+                for (var i = 3; i < stride * rows; i += 4)
                 {
-                    return false;
+                    if (pixels[i] != 0)
+                    {
+                        return false;
+                    }
                 }
             }
 

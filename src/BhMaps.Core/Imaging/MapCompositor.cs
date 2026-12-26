@@ -11,7 +11,11 @@ namespace BhMaps.Core.Imaging;
 /// or a specific background image. Safe to share across threads and across concurrent renders.</summary>
 public sealed class AssetSources
 {
-    private readonly ConcurrentDictionary<string, bool> _transparency = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The answers for every pack file asked about this run, shared by all sources: each card, tile and
+    /// refresh makes an AssetSources of its own, and the files behind them are the same. An answer counts only for
+    /// the size and write time it was read at, the rule the hash cache goes by.</summary>
+    private static readonly ConcurrentDictionary<string, (long Size, long MtimeTicks, bool Clear)> Transparency =
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>mapArtPath is the game's mapArt folder, which every relative path from a LevelDesc hangs off.</summary>
     public AssetSources(string mapArtPath, string? packRoot = null, string? backgroundOverride = null)
@@ -66,12 +70,32 @@ public sealed class AssetSources
         return File.Exists(gamePath) ? gamePath : null;
     }
 
-    /// <summary>Memoised because one render asks about the same pack file once per slot that names it.
-    /// Concurrent because one instance serves both the caller thread collecting inputs and the render thread
-    /// drawing them, and two previews may share it. A racing pair may both decode the file; the check is pure,
-    /// so the only cost is one wasted decode.</summary>
-    private bool IsFullyTransparent(string path) =>
-        _transparency.GetOrAdd(path, static p => TransparentPng.IsFullyTransparent(p));
+    /// <summary>A racing pair may both decode the file; the check is pure, so the only cost is one wasted decode.
+    /// Only for drawing: what offers to delete a file reads it again (see PlatformSetApplier).</summary>
+    private static bool IsFullyTransparent(string path)
+    {
+        long size;
+        long mtimeTicks;
+        try
+        {
+            var info = new FileInfo(path);
+            size = info.Length;
+            mtimeTicks = info.LastWriteTimeUtc.Ticks;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        if (Transparency.TryGetValue(path, out var known) && known.Size == size && known.MtimeTicks == mtimeTicks)
+        {
+            return known.Clear;
+        }
+
+        var clear = TransparentPng.IsFullyTransparent(path);
+        Transparency[path] = (size, mtimeTicks, clear);
+        return clear;
+    }
 }
 
 /// <summary>One drawn image of a level, in draw order. <see cref="Transform"/> takes the asset's node space to
