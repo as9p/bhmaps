@@ -352,7 +352,7 @@ public partial class SettingsPageViewModel : PageViewModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            SwapFailed(ex.Message, release);
+            SwapFailed(ex.Message, ex as OldVersionNotBackException, release);
             return;
         }
 
@@ -368,30 +368,35 @@ public partial class SettingsPageViewModel : PageViewModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
         {
+            OldVersionNotBackException? notBack = null;
             try
             {
                 UpdateInstaller.Rollback(newExe, running);
             }
-            catch (Exception undo) when (undo is IOException or UnauthorizedAccessException)
+            catch (OldVersionNotBackException undo)
             {
-                Trace.WriteLine($"BhMaps: the update rollback failed: {undo.Message}");
+                notBack = undo;
             }
 
-            SwapFailed(ex.Message, release);
+            SwapFailed(ex.Message, notBack, release);
             return;
         }
 
         Application.Current.MainWindow?.Close();
     }
 
-    private void SwapFailed(string reason, ReleaseInfo release)
+    private void SwapFailed(string reason, OldVersionNotBackException? notBack, ReleaseInfo release)
     {
+        var state = notBack is null
+            ? " BhMaps was left as it was. To update itself it has to run from a folder it can write to, such"
+                + " as Documents or Desktop. Move BhMaps.exe there and press Update again, or get the new version"
+                + " from the release page."
+            : $" Putting the old version back failed too. It is safe as {Path.GetFileName(notBack.OldExe)} in the"
+                + " folder you started BhMaps from. Close BhMaps and rename that file to"
+                + $" {Path.GetFileNameWithoutExtension(notBack.OldExe)}, in place of any file of that name, or get the new version from the release page.";
         var open = Shell.Dialogs.Confirm(
             "Update not installed",
-            reason
-                + " BhMaps was left as it was. To update itself it has to run from a folder it can write to, such"
-                + " as Documents or Desktop. Move BhMaps.exe there and press Update again, or get the new version"
-                + " from the release page.",
+            reason + state,
             "Open release page");
         if (open)
         {

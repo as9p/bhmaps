@@ -988,7 +988,8 @@ own art, and Reset puts that art back.
   renames the running exe to `BhMaps.exe.old`, which Windows allows while it runs, moves the new exe
   into its place, starts it and closes. The new BhMaps waits for the old one to exit and deletes the
   `.old` file, as every start does. If any step fails, both files are put back as they were and a
-  dialog says why, with the release page as the way to update by hand. A development run, from
+  dialog says why, with the release page as the way to update by hand. Should putting them
+  back fail too, the dialog names the `.old` file, which is the version you had. A development run, from
   `dotnet run` or a plain build, never updates itself and shows only Changelog. Update waits while
   BhMaps is busy writing, rather than closing in the middle of it.
 
