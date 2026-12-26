@@ -10,7 +10,7 @@
 <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-3b4252"></a>
 <img alt="Discord: aexax" src="https://img.shields.io/badge/Discord-aexax-5865F2">
 
-<p><b><a href="https://github.com/as9p/bhmaps/releases/latest/download/bhmaps.exe">Download bhmaps.exe</a></b> &middot; Windows 10 or 11 &middot; 135 MB</p>
+<p><b><a href="https://github.com/as9p/bhmaps/releases/latest/download/bhmaps.exe">Download bhmaps.exe</a></b> &middot; Windows 10 or 11 &middot; 63 MB</p>
 
 <sub>Needs Brawlhalla on Steam. Windows may warn on first run because the exe is unsigned: choose "More info", then "Run anyway".</sub>
 

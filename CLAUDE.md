@@ -24,7 +24,7 @@
 - End every finished piece of work by rebuilding the owner's run folder `src\BhMaps.App\bin\Release\net10.0-windows` with `dotnet build BhMaps.slnx -c Release` from main. Check `Get-Process BhMaps` first. If their app runs from it, never kill it: wait (poll every 30 s) and say it is pending. Confirm with the dll ProductVersion.
 - A finished, merged version is released without asking (owner, 2026-10-08), unless they say no release. Bump `<Version>` in `src/BhMaps.App/BhMaps.App.csproj`, add the manual's "What is new" entry, run `pwsh -File scripts\publish.ps1`.
 - Release assets are exactly three: `bhmaps.exe`, `bhmaps-dotnet.zip`, `SHA256SUMS.txt`. Never upload versioned copies (owner called them duplicates).
-- `gh release create` with the 135 MB exe fails on upload. Create the release as `--draft` with no files, `gh release upload` each file (run the exe in the background, over 10 minutes), then `gh release edit --draft=false --latest`. Verify the checksums anonymously.
+- The exe is about 63 MB since 3.12.0. `gh release create` with the exe attached failed on upload when it was 135 MB and has not been tried at this size, so keep to what works: create the release as `--draft` with no files, `gh release upload` each file (run the exe in the background, it took over 10 minutes at 135 MB), then `gh release edit --draft=false --latest`. Verify the checksums anonymously.
 
 ## Conventions
 
