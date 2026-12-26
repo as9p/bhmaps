@@ -13,7 +13,10 @@ public static class TransparentPng
     /// <summary>True only for a decodable image whose every pixel has alpha 0.
     /// False for anything else, including unreadable files. The picture is decoded row by row and the answer is
     /// given at the first pixel that shows, so real art costs a few rows and only a clear picture is read whole.</summary>
-    public static bool IsFullyTransparent(string path)
+    public static bool IsFullyTransparent(string path) => Read(path) ?? false;
+
+    /// <summary>The same answer, or null for a file that could not be read this time, for a caller that keeps it.</summary>
+    internal static bool? Read(string path)
     {
         try
         {
@@ -24,7 +27,7 @@ public static class TransparentPng
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or ArgumentException or OverflowException)
         {
             // A file we cannot read or decode is not a proven-transparent file, and removal is only ever an offer.
-            return false;
+            return null;
         }
     }
 

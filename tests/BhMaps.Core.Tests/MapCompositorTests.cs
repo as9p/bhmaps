@@ -260,6 +260,22 @@ public class MapCompositorTests
         Assert.Equal(packA, new AssetSources(game.Path, pack.Path).ResolveAsset(@"Grove\a.png"));
     }
 
+    /// <summary>A clear pack file another program held at the first look must not count as art for the rest of the run.</summary>
+    [Fact]
+    public void ResolveAsset_AsksAgainAboutAPackFileThatWasLocked()
+    {
+        using var game = new TempDir();
+        using var pack = new TempDir();
+        var gameA = Solid(game, @"Grove\a.png", 255, 0, 0);
+        var packA = SyntheticImage.SavePng(Path.Combine(pack.Path, @"Grove\a.png"), 16, 16, (_, _) => (0, 0, 0, 0));
+        using (new FileStream(packA, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Equal(packA, new AssetSources(game.Path, pack.Path).ResolveAsset(@"Grove\a.png"));
+        }
+
+        Assert.Equal(gameA, new AssetSources(game.Path, pack.Path).ResolveAsset(@"Grove\a.png"));
+    }
+
     [Fact]
     public void Render_SkipsMissingAssetsInsteadOfThrowing()
     {

@@ -92,7 +92,12 @@ public sealed class AssetSources
             return known.Clear;
         }
 
-        var clear = TransparentPng.IsFullyTransparent(path);
+        // A file another program holds for a moment is asked about again next time.
+        if (TransparentPng.Read(path) is not { } clear)
+        {
+            return false;
+        }
+
         Transparency[path] = (size, mtimeTicks, clear);
         return clear;
     }
