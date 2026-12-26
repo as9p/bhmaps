@@ -14,7 +14,7 @@ internal static class WholePng
     private static ReadOnlySpan<byte> Signature => [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
     /// <summary>True only when every block up to the end mark is there with the right checksum, and the picture data
-    /// unpacks to all the rows the header names.</summary>
+    /// unpacks to exactly the rows the one header names: rows beyond them would never be drawn or looked at.</summary>
     public static bool Check(ReadOnlySpan<byte> file)
     {
         if (!file.StartsWith(Signature))
@@ -44,6 +44,11 @@ internal static class WholePng
 
             if (name.SequenceEqual("IHDR"u8))
             {
+                if (expected != 0)
+                {
+                    return false;
+                }
+
                 expected = UnpackedLength(data);
             }
             else if (name.SequenceEqual("IDAT"u8))
@@ -79,7 +84,7 @@ internal static class WholePng
             return false;
         }
 
-        return total >= expected;
+        return total == expected;
     }
 
     /// <summary>The size of all rows before packing, each with its one filter byte. 0 for a header that makes no

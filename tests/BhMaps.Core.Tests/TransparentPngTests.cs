@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Text;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using BhMaps.Core.Imaging;
@@ -118,6 +121,45 @@ public class TransparentPngTests
         }
     }
 
+    /// <summary>Files whose every checksum is right but whose header does not match the picture: more rows than it
+    /// names, or a second header that names fewer rows than there are. Windows draws both as clear.</summary>
+    [Theory]
+    [InlineData(300, 0, 400)]
+    [InlineData(400, 10, 200)]
+    public void Read_AHeaderThatDoesNotMatchThePicture_IsNeverEmpty(int height, int secondHeight, int rows)
+    {
+        const int width = 64;
+        using var tmp = new TempDir();
+        var path = tmp.Sub("odd.png");
+        // One filter byte and four bytes per pixel. Only the rows after 350 show something.
+        var pixels = new byte[rows * (1 + (width * 4))];
+        for (var i = 350 * (1 + (width * 4)); i < pixels.Length; i++)
+        {
+            pixels[i] = (byte)(i % (1 + (width * 4)) == 0 ? 0 : 255);
+        }
+
+        using (var file = File.Create(path))
+        {
+            file.Write([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+            WriteBlock(file, "IHDR", Header(width, height));
+            if (secondHeight > 0)
+            {
+                WriteBlock(file, "IHDR", Header(width, secondHeight));
+            }
+
+            using var packed = new MemoryStream();
+            using (var zip = new ZLibStream(packed, CompressionLevel.Fastest, leaveOpen: true))
+            {
+                zip.Write(pixels);
+            }
+
+            WriteBlock(file, "IDAT", packed.ToArray());
+            WriteBlock(file, "IEND", []);
+        }
+
+        Assert.False(TransparentPng.IsFullyTransparent(path));
+    }
+
     /// <summary>The kinds of whole clear pictures that must still be found, or the "changes nothing" note goes
     /// quiet: with and without interlacing, at a few sizes, and with four bytes or a palette index per pixel.</summary>
     [Theory]
@@ -153,6 +195,38 @@ public class TransparentPngTests
                 Assert.True(TransparentPng.Read(path), $"{format} interlace {interlace}");
             }
         }
+    }
+
+    private static byte[] Header(int width, int height)
+    {
+        var header = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(header, width);
+        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
+        header[8] = 8;
+        header[9] = 6;
+        return header;
+    }
+
+    /// <summary>Length, name, data, and the checksum of name and data, worked out bit by bit.</summary>
+    private static void WriteBlock(Stream file, string name, byte[] data)
+    {
+        byte[] named = [.. Encoding.ASCII.GetBytes(name), .. data];
+        var crc = uint.MaxValue;
+        foreach (var b in named)
+        {
+            crc ^= b;
+            for (var bit = 0; bit < 8; bit++)
+            {
+                crc = (crc & 1) == 0 ? crc >> 1 : 0xEDB88320 ^ (crc >> 1);
+            }
+        }
+
+        var number = new byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(number, data.Length);
+        file.Write(number);
+        file.Write(named);
+        BinaryPrimitives.WriteUInt32BigEndian(number, ~crc);
+        file.Write(number);
     }
 
     private static BitmapPalette ClearPalette(int colors) =>
