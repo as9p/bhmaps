@@ -125,6 +125,15 @@ public sealed class AppServices : IDisposable
         DropStaleStamps(packs);
         ct.ThrowIfCancellationRequested();
         progress?.Report("hashing files");
+
+        // The same files the detectors ask for one by one: the game's, and each pack's for folders the game has.
+        HashCache.Warm(
+            tree.Folders.SelectMany(g => packs
+                .Select(p => p.FindFolder(g.Name)?.Files ?? [])
+                .Prepend(g.Files)
+                .SelectMany(f => f)),
+            progress,
+            ct);
         var status = StatusDetector.Detect(tree, packs, HashCache);
         ct.ThrowIfCancellationRequested();
 

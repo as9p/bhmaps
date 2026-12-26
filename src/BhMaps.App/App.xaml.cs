@@ -99,7 +99,10 @@ public partial class App : Application
 
         // Spec 3.5: an unchanged game starts from the cache. A game that changed is re-read by the shell once
         // its first scan is done (3.0), so the read says what it did on the strip instead of racing the window.
-        _ = services.LevelData.LoadCached();
+        // Read beside the window's own building, which needs none of it, and waited for before the shell, which does.
+        var cached = Task.Run(services.LevelData.LoadCached);
+        var window = new MainWindow { ShowActivated = !Quiet };
+        cached.GetAwaiter().GetResult();
 
         var model = new MainViewModel(services, dialogs);
 
@@ -129,7 +132,7 @@ public partial class App : Application
             ShowShortcutFailure(model, failure);
         }
 
-        var window = new MainWindow { DataContext = model, ShowActivated = !Quiet };
+        window.DataContext = model;
         MainWindow = window;
         window.Closed += (_, _) => Shutdown();
         window.Show();

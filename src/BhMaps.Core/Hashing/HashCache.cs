@@ -12,9 +12,17 @@ public sealed class HashCache
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
+    /// <summary>Enough to keep a fast disk busy, few enough not to make an old one seek.</summary>
+    private static readonly int WarmThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+
     private readonly string _cachePath;
     private readonly Dictionary<string, HashEntry> _entries;
     private readonly object _lock = new();
+
+    /// <summary>Counts the entries written, so Save knows whether the file on disk is behind.</summary>
+    private int _changes;
+
+    private int _savedChanges;
 
     private HashCache(string cachePath, Dictionary<string, HashEntry> entries)
     {
@@ -81,6 +89,7 @@ public sealed class HashCache
         lock (_lock)
         {
             _entries[path] = new HashEntry(size, mtimeTicks, hash);
+            _changes++;
         }
 
         return hash;
@@ -100,12 +109,47 @@ public sealed class HashCache
         }
     }
 
-    /// <summary>Drops entries for files that no longer exist, then writes the cache atomically.</summary>
+    /// <summary>Hashes the files the cache does not know yet, a few at a time, so the one-by-one reads that follow
+    /// find them ready. A file that cannot be read is left for the caller that needs it. Reports how far it is.</summary>
+    public void Warm(IEnumerable<GameFile> files, IProgress<string>? progress = null, CancellationToken ct = default)
+    {
+        List<GameFile> unknown;
+        lock (_lock)
+        {
+            unknown = files
+                .Where(f => !(_entries.TryGetValue(f.FullPath, out var e) && e.Size == f.Size && e.MtimeTicks == f.MtimeTicks))
+                .ToList();
+        }
+
+        var done = 0;
+        Parallel.ForEach(
+            unknown,
+            new ParallelOptions { MaxDegreeOfParallelism = WarmThreads, CancellationToken = ct },
+            file =>
+            {
+                TryGetOrCompute(file);
+                var n = Interlocked.Increment(ref done);
+                if (n % 50 == 0)
+                {
+                    progress?.Report($"hashing files, {n} of {unknown.Count}");
+                }
+            });
+    }
+
+    /// <summary>Drops entries for files that no longer exist, then writes the cache atomically. Writes nothing when
+    /// no hash was computed since the last save.</summary>
     public void Save()
     {
         Dictionary<string, HashEntry> snapshot;
+        int changes;
         lock (_lock)
         {
+            if (_changes == _savedChanges)
+            {
+                return;
+            }
+
+            changes = _changes;
             foreach (var missing in _entries.Keys.Where(k => !File.Exists(k)).ToList())
             {
                 _entries.Remove(missing);
@@ -115,5 +159,9 @@ public sealed class HashCache
         }
 
         AtomicFile.WriteAllText(_cachePath, JsonSerializer.Serialize(snapshot, JsonOptions));
+        lock (_lock)
+        {
+            _savedChanges = changes;
+        }
     }
 }
