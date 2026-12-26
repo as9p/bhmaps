@@ -166,9 +166,56 @@ public sealed class UndoSession
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // A file we cannot snapshot is left out of the set entirely, so undo skips it instead of deleting it.
+            // A file we cannot read is left out of the set entirely, so undo skips it instead of deleting it.
             captured.Remove(relativePath);
+            if (!File.Exists(source) || CanRead(source))
+            {
+                // The file is fine and the snapshot is not, a full disk above all. The write would go ahead with
+                // nothing to undo it, so it stops here, before the first file is changed.
+                throw new IOException($"Undo could not keep a copy of {relativePath}. {ex.Message}", ex);
+            }
         }
+    }
+
+    private static bool CanRead(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Takes these library-relative paths out of the session, so a restore leaves the files there alone.
+    /// True when it held any of them.</summary>
+    internal bool ForgetLibrary(IEnumerable<string> relativePaths)
+    {
+        var held = relativePaths.Where(_capturedLibrary.Remove).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (held.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var relativePath in held)
+        {
+            var copy = System.IO.Path.Combine(Path, LibraryFolderName, relativePath);
+            if (File.Exists(copy))
+            {
+                FileOps.Delete(copy);
+            }
+        }
+
+        var absent = LibraryAbsentPaths();
+        if (absent.Any(held.Contains))
+        {
+            File.WriteAllLines(System.IO.Path.Combine(Path, LibraryAbsentFileName), absent.Where(p => !held.Contains(p)));
+        }
+
+        return true;
     }
 
     /// <summary>Relative paths whose original game bytes are stored in this session, sorted by name. The library
@@ -393,6 +440,19 @@ public sealed class UndoStore
         }
 
         return new ApplyResult(restored, failures);
+    }
+
+    /// <summary>For a library write that takes no snapshot of its own, before it writes these files: a session that
+    /// holds one of them would put older art over what is about to be saved, so it lets go of that file. Everything
+    /// else it holds can still be undone; a session left with nothing is dropped.</summary>
+    public void ForgetLibraryFiles(string libraryPath, IEnumerable<string> fullPaths)
+    {
+        if (Latest is { } session
+            && session.ForgetLibrary(fullPaths.Select(p => Path.GetRelativePath(libraryPath, p)))
+            && session.Count == 0)
+        {
+            Clear();
+        }
     }
 
     public void Clear()

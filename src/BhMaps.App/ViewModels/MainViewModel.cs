@@ -887,7 +887,9 @@ public partial class MainViewModel : ObservableObject
             snapshot.Packs.Where(p => !p.IsDiscovered).Select(p => p.Name).ToList(),
             request with { SourcePack = BackgroundSourcePack(request, snapshot) });
         var window = new BackgroundEditorWindow { DataContext = vm, Owner = Application.Current.MainWindow, ShowActivated = !App.Quiet };
-        if (window.ShowDialog() != true)
+        var accepted = window.ShowDialog() == true;
+        DropDeadUndo();
+        if (!accepted)
         {
             return;
         }
@@ -1251,6 +1253,7 @@ public partial class MainViewModel : ObservableObject
             vm.Cleanup();
         }
 
+        DropDeadUndo();
         if (!accepted)
         {
             // Cancel drops what the sliders were showing, but a file handed to another program was written into
@@ -1384,6 +1387,10 @@ public partial class MainViewModel : ObservableObject
 
                         try
                         {
+                            var packRoot = PackScanner.PackRootFor(Services.LibraryPath, job.PackName);
+                            Services.Undo.ForgetLibraryFiles(
+                                Services.LibraryPath,
+                                job.Plan.IncludedRows.Select(r => Path.Combine(packRoot, r.TargetRelativePath!)));
                             var result = ImportRouter.Execute(
                                 job.Plan,
                                 job.PackName,
@@ -1402,6 +1409,7 @@ public partial class MainViewModel : ObservableObject
                 ct),
             prefixProgress: jobs.Count == 1);
 
+        DropDeadUndo();
         Dialogs.ShowFailures("Some files could not be imported", failures);
         if (ok)
         {
@@ -2239,6 +2247,16 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>After an editor closed or an import ran: a save that dropped the snapshot leaves the strip's Undo with
+    /// nothing behind it.</summary>
+    private void DropDeadUndo()
+    {
+        if (Status.CanUndo && Services.Undo.Latest is null)
+        {
+            Status.Clear();
+        }
+    }
+
     /// <summary>A fragment as a sentence: one period at the end, however it was punctuated.</summary>
     private static string Sentence(string text)
     {
@@ -2351,10 +2369,14 @@ public partial class MainViewModel : ObservableObject
                                     // with the game files it cleared them for, in the same undo.
                                     // A retry keeps the session of the try that broke off, because the first
                                     // capture of a path wins: a new one would hold that try's leftovers. Any
-                                    // other write since then has replaced it, and this is a fresh start.
-                                    session = resume is not null && Services.Undo.Latest?.Path == resume.Path
-                                        ? resume
-                                        : Services.Undo.Begin();
+                                    // other write since then has replaced it, and this is a fresh start. It is
+                                    // read from disk again, because an editor's save since then takes the files
+                                    // it wrote out of it, and those need a new copy.
+                                    session = resume is not null
+                                        && Services.Undo.Latest is { } latest
+                                        && latest.Path == resume.Path
+                                            ? latest
+                                            : Services.Undo.Begin();
                                     session.Capture(gamePath, undoPaths);
                                     if (libraryUndoPaths is { Count: > 0 })
                                     {
@@ -2424,7 +2446,7 @@ public partial class MainViewModel : ObservableObject
                 sources,
                 picturePack,
                 keepPictures,
-                resume: started ? session : null));
+                resume: started ? session : resume));
 
         // A restore that fully succeeds discards its snapshot, so whether there is anything to undo is read back
         // from the store rather than remembered.
@@ -2442,8 +2464,10 @@ public partial class MainViewModel : ObservableObject
             // snapshot the capture took.
             Status.Cancelled("Cancelled part way. Undo puts back anything that was written.", undoable: true);
         }
-        else if (started && undoPaths is not null)
+        else if (undoPaths is not null
+            && (started || (resume is not null && Services.Undo.Latest?.Path == resume.Path)))
         {
+            // A retry that did not get as far as writing still has the first try behind it.
             SayBrokeOff(label);
         }
 

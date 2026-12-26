@@ -16,7 +16,7 @@ public static class TransparentPng
     public static bool IsFullyTransparent(string path) => Read(path) ?? false;
 
     /// <summary>The same answer, or null for a file that could not be read this time, for a caller that keeps it.</summary>
-    internal static bool? Read(string path)
+    public static bool? Read(string path)
     {
         try
         {

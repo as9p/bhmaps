@@ -36,6 +36,28 @@ public static class EditRecordFile
         }
     }
 
+    /// <summary>Read, for a caller that is about to write the record back: one that cannot be read right now throws
+    /// instead of reading as empty, and one that does not parse is copied to "&lt;name&gt;.damaged" first. Otherwise
+    /// the write would drop everything the pack remembers.</summary>
+    public static T? ReadToChange<T>(string path) where T : class
+    {
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        var text = File.ReadAllText(path);
+        try
+        {
+            return JsonSerializer.Deserialize<T>(text, Options);
+        }
+        catch (JsonException)
+        {
+            FileOps.Copy(path, path + ".damaged");
+            return null;
+        }
+    }
+
     public static void Write<T>(string path, T record) =>
         AtomicFile.WriteAllText(path, JsonSerializer.Serialize(record, Options));
 

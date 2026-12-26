@@ -327,11 +327,15 @@ public sealed partial class CustomPictureTileViewModel : PictureTileViewModel
         var source = FullPath;
         var library = Shell.Services.LibraryPath;
         var pack = BackgroundEditorViewModel.DefaultPackName;
+
+        // The pack may hold another picture under this name, and an import writes over it.
+        var name = PictureNames.Unique(
+            PictureImporter.TargetFileName(source), PictureImporter.ExistingNames(library, pack));
         PictureImportResult? result = null;
         var ok = await Shell.RunBusyAsync(
             $"Importing into {pack}",
             (progress, ct) => Task.Run(
-                () => { result = PictureImporter.Import([source], library, pack, PictureFit.Fill, progress, ct); },
+                () => { result = PictureImporter.Import([source], library, pack, PictureFit.Fill, progress, ct, [name]); },
                 ct));
 
         if (result is not null)

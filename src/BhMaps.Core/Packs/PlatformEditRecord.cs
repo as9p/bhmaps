@@ -93,6 +93,14 @@ public sealed class PlatformEditRecord
         return record;
     }
 
+    /// <summary>Load, for a caller that saves the record again: see <see cref="EditRecordFile.ReadToChange" />.</summary>
+    public static PlatformEditRecord LoadToChange(string packRoot)
+    {
+        var record = EditRecordFile.ReadToChange<PlatformEditRecord>(PathFor(packRoot)) ?? new PlatformEditRecord();
+        record.Normalise();
+        return record;
+    }
+
     public void Save(string packRoot)
     {
         Version = SchemaVersion;
